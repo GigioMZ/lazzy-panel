@@ -37,7 +37,7 @@ def dias_bajos(con, hoy):
         if b < m * 0.75 and b < m - 1.3 * s and _nuevo(con, f"bajo:{f}"):
             out.append(f"📉 El {DIAS[d.weekday()]} {d.day}/{d.month} se vendió {I.clp(b)} con IVA, bastante bajo lo normal para un "
                        f"{DIAS[d.weekday()]} ({I.clp(m)} en promedio). ¿Pasó algo? Si fue puntual (lluvia, corte, feriado), "
-                       "anótalo en Seguimiento.")
+                       "anótalo en Productos → Cambios.")
     return out
 
 

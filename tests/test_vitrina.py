@@ -104,10 +104,15 @@ def test_pagina_de_stock_con_vitrina_pedido_y_ajustes(tmp_path):
     ST.guardar(con, [{"producto": "Latte", "cantidad": 3, "minimo": 5}], date.today().isoformat(), date.today().isoformat())
     VT.registrar(con, "Latte", 2)
     t = c.get("/stock").text
-    assert "En vitrina" in t and "Pedido sugerido" in t and "Guardar ajustes" in t
-    r = c.post("/stock", data={"csrf": tok, "accion": "ajustes", "vida:Latte": "2", "obj:Latte": "12", "prov:Latte": ""})
-    assert r.status_code == 303 and VT.ajustes(con)["Latte"]["vida"] == 2 and VT.ajustes(con)["Latte"]["objetivo"] == 12
-    t = c.get("/stock").text
+    assert "Qué hay hoy" in t and "Pedido sugerido" not in t and 'aria-current="page" class="on">Qué hay' in t
+    assert "En vitrina" in c.get("/stock?v=vitrina").text
+    t = c.get("/stock?v=pedidos").text
+    assert "Pedido sugerido" in t and "Ajustes del pedido" in t and 'class="on">Pedidos' in t
+    r = c.post("/stock", data={"csrf": tok, "accion": "ajustes", "v": "vitrina", "vida:Latte": "2"})
+    assert r.status_code == 303 and r.headers["location"] == "/stock?v=vitrina" and VT.ajustes(con)["Latte"]["vida"] == 2
+    c.post("/stock", data={"csrf": tok, "accion": "ajustes", "v": "pedidos", "obj:Latte": "12", "prov:Latte": ""})
+    assert VT.ajustes(con)["Latte"]["vida"] == 2 and VT.ajustes(con)["Latte"]["objetivo"] == 12     # cada pestaña guarda lo suyo
+    t = c.get("/stock?v=pedidos").text
     assert re.search(r"<b>12</b>", t)    # objetivo fijo 12; con las ventas atrasadas, lo que había ya se habría vendido
 
 

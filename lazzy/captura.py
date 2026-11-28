@@ -302,7 +302,7 @@ def guardar(con, d, usuario=None):
                f"Guardé la factura {d['folio']} de {prov} por ${d['total']:,} en {cat}.".replace(",", "."))
         for c in cambios:
             txt += (f"\nActualicé el costo de {c['etiqueta']}: de ${c['antes']:,} a ${c['ahora']:,} sin IVA "
-                    f"({c['variacion']:+.0f}%). Queda en Seguimiento.").replace(",", ".")
+                    f"({c['variacion']:+.0f}%). Queda en Productos → Cambios.").replace(",", ".")
         return {"texto": txt, "ref": {"tipo": "compra", "tipo_doc": td, "rut": d["rut"], "folio": d["folio"], "nueva": not ya,
                                    "detalle_nuevo": not tenia, "fecha": d["fecha"]}}
     # boleta, cuenta de servicio u otro sin factura: gasto sin crédito de IVA

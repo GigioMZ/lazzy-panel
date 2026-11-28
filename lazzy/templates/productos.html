@@ -26,12 +26,12 @@
 {% for o in of.actuales %}<tr><td class="l w">{{o.producto}}<br><span class="nota">{{o.partes|join(' + ')}}</span></td><td>{{o.precio|clp}}</td><td>{{o.separado|clp if o.separado}}</td><td>{{(o.descuento|string ~ '%') if o.descuento is not none else '—'}}</td>
 <td>{{o.uds_semana|string|replace('.',',')}}</td><td>{% if o.tendencia is not none %}<span class="delta {{'sube' if o.tendencia >= 0 else 'baja'}}">{{'+' if o.tendencia > 0}}{{o.tendencia}}%</span>{% endif %}</td>
 <td>{{o.deja|clp if o.deja is defined else '—'}}</td><td>{% if o.margen is defined %}{{o.margen}}% <span class="nota">({{o.margen_sep}}% por separado)</span>{% else %}<span class="nota">falta costo</span>{% endif %}</td><td>{{o.deja_mes|clp if o.deja_mes is defined else '—'}}</td></tr>{% endfor %}</table></div>
-{% for o in of.actuales if o.margen is defined and o.margen_sep - o.margen >= 10 %}<p class="nota">{{o.producto}} deja {{o.margen}}% contra {{o.margen_sep}}% si se compran por separado: el descuento de {{o.descuento}}% conviene solo si trae ventas que no habría sin el combo. Mira su efecto en <a href="/seguimiento?producto={{o.producto|urlencode}}">Seguimiento</a>.</p>{% endfor %}
+{% for o in of.actuales if o.margen is defined and o.margen_sep - o.margen >= 10 %}<p class="nota">{{o.producto}} deja {{o.margen}}% contra {{o.margen_sep}}% si se compran por separado: el descuento de {{o.descuento}}% conviene solo si trae ventas que no habría sin el combo. Mira su efecto en <a href="/seguimiento?producto={{o.producto|urlencode}}">Cambios</a>.</p>{% endfor %}
 {% else %}<p class="sub">No hay combos en la carta (productos con «+» en el nombre en FUDO).</p>{% endif %}
 {% if of.sugeridas %}<h3 class="h3">Combos para probar</h3><div class="ofertas">{% for o in of.sugeridas %}<article class="oferta"><h4>{{o.nombre}}</h4>
 <p class="o-precio"><b>{{o.precio|clp}}</b> <s>{{o.separado|clp}}</s> <span class="nota">{{o.descuento}}% menos</span></p>
 <p>{{o.porque}}</p><dl><div><dt>Deja por combo</dt><dd>{{o.deja|clp}} ({{o.margen}}%)</dd></div><div><dt>Cuándo</dt><dd>{{o.cuando}}</dd></div></dl></article>{% endfor %}</div>
-<p class="nota">Para probar uno, créenlo en FUDO con «+» en el nombre (por ejemplo «{{of.sugeridas[0].nombre}}»). Al subir el reporte de productos, el panel lo detecta solo y mide su efecto en Seguimiento, incluyendo si le quita ventas a lo demás.</p>{% endif %}
+<p class="nota">Para probar uno, créenlo en FUDO con «+» en el nombre (por ejemplo «{{of.sugeridas[0].nombre}}»). Al subir el reporte de productos, el panel lo detecta solo y mide su efecto en Cambios, incluyendo si le quita ventas a lo demás.</p>{% endif %}
 </section>
 
 <section class="bloque"><h2>Todos los productos</h2>

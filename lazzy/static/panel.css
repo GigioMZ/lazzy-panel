@@ -356,3 +356,11 @@ input[type=date]{min-height:36px}
 .barras-dia i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--azul);min-width:2px}
 .barras-dia b{text-align:right;font-weight:600}
 .lista-ev{margin:6px 0;padding-left:18px}.lista-ev li{margin-bottom:4px}
+
+/* sub-pestañas de cada sección */
+.subtabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--linea);margin:0 0 22px}
+.subtabs a{padding:9px 14px;text-decoration:none;color:var(--tinta-2);font-weight:500;border-bottom:3px solid transparent;margin-bottom:-1px}
+.subtabs a:hover{color:var(--tinta);background:var(--linea-2);border-radius:8px 8px 0 0}
+.subtabs a.on{color:var(--tinta);font-weight:700;border-bottom-color:var(--sol)}
+.lado nav a.item{margin-top:2px}
+@media (max-width:860px){.subtabs{overflow-x:auto;flex-wrap:nowrap;padding-right:0}.subtabs a{white-space:nowrap}}

@@ -87,7 +87,7 @@ def vista_previa(con, nombre, ruta):
         nuevos = sorted(prods - antes)
         lineas = [f"Del {_fmt(a)} al {_fmt(b)}: {u:,.0f} unidades de {len(prods)} productos, {clp(tot)} con IVA.".replace(",", ".", 1)]
         if nuevos:
-            lineas.append("Productos que aparecen por primera vez (entran a Seguimiento): " + ", ".join(nuevos[:8]) + ("…" if len(nuevos) > 8 else ""))
+            lineas.append("Productos que aparecen por primera vez (entran a Productos → Cambios): " + ", ".join(nuevos[:8]) + ("…" if len(nuevos) > 8 else ""))
         v = con.execute("SELECT COALESCE(SUM(bruto),0) FROM venta_hora WHERE fecha BETWEEN ? AND ?", (a, b)).fetchone()[0]
         if v and abs(v - tot) > v * 0.03:
             lineas.append(f"Ojo: en esas fechas las ventas de FUDO suman {clp(v)} y los productos {clp(tot)}. Revisa que ambos reportes tengan las mismas fechas.")

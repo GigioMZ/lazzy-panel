@@ -40,7 +40,8 @@ def test_paginas_y_edicion(tmp_path):
                 "/impuestos", "/cargar", "/receta?p=Latte", "/ayuda", "/bot", "/mes?periodo=1999-01"):
         assert c.get(url).status_code == 200, url
     inicio = c.get("/mes?periodo=2026-10").text
-    assert "sin categoría." in inicio and "Stock de FUDO subido al cierre" in inicio and "Facturas sin categoría" in inicio
+    assert "sin categoría." in inicio and "Stock de FUDO subido al cierre" in inicio
+    assert "Facturas sin categoría" in c.get("/resultados?periodo=2026-10").text
     assert 'class="tip"' in inicio and "te quedaron" in inicio
     # sin token CSRF no se puede escribir
     assert c.post("/insumos", data={"nombre": "Leche", "unidad": "ml", "cantidad": "1000", "precio": "1000"}).status_code == 403
@@ -94,3 +95,16 @@ def test_carga_archivo(tmp_path):
     t = c.get("/cargar").text
     assert "1 documentos de compra, periodo 2026-11" in t and "Calendario de datos" in t
     assert con.execute("SELECT COUNT(*) FROM compra WHERE periodo='2026-11'").fetchone()[0] == 1
+
+
+def test_menu_por_secciones(tmp_path):
+    c, con = client(tmp_path)
+    login(c)
+    t = c.get("/decisiones?v=tendencias").text
+    assert 'class="item on" href="/decisiones"' in t and 'aria-current="page" class="on">Tendencias' in t
+    for nombre in ("Inicio", "Ventas", "Productos", "Stock", "Compras", "Equipo", "Resultados", "Configuración"):
+        assert f">{nombre}</a>" in t
+    t = c.get("/impuestos").text
+    assert 'class="item on" href="/mes"' in t and 'aria-current="page" class="on">IVA' in t
+    assert 'class="item on" href="/productos"' in c.get("/receta?p=Latte").text
+    assert "Recomendaciones" in c.get("/decisiones").text or "Qué pasa si" in c.get("/decisiones").text

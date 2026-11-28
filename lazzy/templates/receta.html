@@ -3,7 +3,7 @@
 <form class="fila" action="/receta" method="get"><input name="p" list="lista-p" placeholder="Buscar otro producto" aria-label="Buscar producto" required><button class="btn sec mini">Abrir</button></form>
 <datalist id="lista-p">{% for t in todos %}<option value="{{t}}">{% endfor %}</datalist></div>
 <div class="cab"><h1>{{producto}}</h1></div>
-{% if not en_fudo %}<p class="aviso">Este producto se creó en el panel y todavía no aparece en las ventas de FUDO. Créenlo en FUDO con el mismo nombre («{{producto}}») y desde el primer reporte se medirá solo en Seguimiento.</p>{% endif %}
+{% if not en_fudo %}<p class="aviso">Este producto se creó en el panel y todavía no aparece en las ventas de FUDO. Créenlo en FUDO con el mismo nombre («{{producto}}») y desde el primer reporte se medirá solo en Cambios.</p>{% endif %}
 {% set deja = (precio - costo) if precio and costo is not none else none %}
 <div class="kpis">
 <div class="kpi"><div class="t">Precio de carta {{ tip('precio_carta') }}</div><div class="n">{{precio_bruto|clp}}</div>
@@ -31,7 +31,7 @@
 {% set mx = (rend.semana|map(attribute='prom')|max) if rend.semana else 0 %}<div class="barras-dia">{% for d in rend.semana %}<div><span>{{d.dia}}</span><i style="width:{{ (100*d.prom/mx)|round if mx else 0 }}%"></i><b>{{d.prom|string|replace('.', ',')}}</b></div>{% endfor %}</div>
 {% if rend.merma %}<p style="margin-top:12px"><b>Merma anotada:</b> {{rend.merma}} unidades{% if rend.merma_valor %} ({{rend.merma_valor|clp}} al costo){% endif %}.</p>{% endif %}
 {% if rend.combos %}<p class="nota" style="margin-top:12px">Combos que lo incluyen: {{rend.combos|join(', ')}}.</p>{% endif %}
-{% if rend.eventos %}<h3 style="margin-top:14px">Cambios en el período</h3><ul class="lista-ev">{% for e in rend.eventos %}<li><b>{{e.fecha[8:10]}}/{{e.fecha[5:7]}}</b> {{e.titulo}}</li>{% endfor %}</ul><p class="nota"><a href="/seguimiento">Ver el efecto en Seguimiento</a></p>{% endif %}
+{% if rend.eventos %}<h3 style="margin-top:14px">Cambios en el período</h3><ul class="lista-ev">{% for e in rend.eventos %}<li><b>{{e.fecha[8:10]}}/{{e.fecha[5:7]}}</b> {{e.titulo}}</li>{% endfor %}</ul><p class="nota"><a href="/seguimiento">Ver el efecto en Cambios</a></p>{% endif %}
 </div></div></section>{% endif %}
 
 {% if costo is not none %}<section class="bloque"><h2>Probar otro precio</h2>

@@ -1,5 +1,5 @@
-{% extends "base.html" %}{% block title %}Seguimiento{% endblock %}{% block main %}
-<div class="cab"><h1>Seguimiento</h1></div>
+{% extends "base.html" %}{% block title %}Cambios{% endblock %}{% block main %}
+<div class="cab"><h1>Cambios y su efecto</h1></div>
 <p class="sub">Cada cambio que hacen ustedes o sus proveedores queda aquí, con su efecto medido. Los cambios de precio y los productos nuevos se detectan solos al subir FUDO; las alzas de proveedores, con cada factura. {{tip('seguimiento')}} {{tip('antes_despues')}}</p>
 <nav class="filtros" aria-label="Filtrar por tipo"><a class="chip" href="/seguimiento" aria-pressed="{{'true' if not tipo and not producto else 'false'}}">Todo</a>
 {% for k, n in tipos.items() %}<a class="chip" href="/seguimiento?tipo={{k}}" aria-pressed="{{'true' if tipo == k else 'false'}}">{{n}} <b>{{conteo[k]}}</b></a>{% endfor %}

@@ -80,11 +80,37 @@ def tip(clave):
 
 
 T.env.globals.update(tip=tip, G=GLOSARIO, CATS_UI=CATEGORIAS_UI, GRUPOS=GRUPO_NOMBRE)
-NAV = [("Ver", [("/", "Tablero"), ("/mes", "Cierre del mes"), ("/decisiones", "Decisiones"), ("/seguimiento", "Seguimiento"), ("/resultados", "Mes a mes"), ("/productos", "Productos"),
-                 ("/stock", "Stock"), ("/turnos", "Turnos"), ("/impuestos", "IVA")]),
-       ("Actualizar", [("/bot", "Bot de Telegram"), ("/cargar", "Subir archivos"), ("/compras", "Facturas y proveedores"),
-                       ("/insumos", "Insumos y precios"), ("/costos-fijos", "Gastos fijos")]),
-       ("", [("/ayuda", "Ayuda")])]
+# Menú: 8 secciones (como Toast, Square, Lightspeed, MarginEdge, Restaurant365 y Loyverse) con sub-pestañas arriba.
+NAV = [("Inicio", [("/", "Tablero")]),
+       ("Ventas", [("/decisiones", "Qué hacer"), ("/decisiones?v=tendencias", "Tendencias")]),
+       ("Productos", [("/productos", "Carta y márgenes"), ("/seguimiento", "Cambios")]),
+       ("Stock", [("/stock", "Qué hay"), ("/stock?v=vitrina", "Vitrina"), ("/stock?v=pedidos", "Pedidos")]),
+       ("Compras", [("/compras", "Facturas y proveedores"), ("/insumos", "Insumos y precios"), ("/costos-fijos", "Gastos fijos")]),
+       ("Equipo", [("/turnos", "Turnos")]),
+       ("Resultados", [("/mes", "Cierre del mes"), ("/resultados", "Mes a mes"), ("/impuestos", "IVA")]),
+       ("Configuración", [("/cargar", "Subir archivos"), ("/bot", "Bot de Telegram"), ("/ayuda", "Ayuda")])]
+# páginas de detalle que viven dentro de una sub-pestaña
+DETALLE = {"/receta": "/productos", "/proveedor": "/compras"}
+
+
+def ubicacion(request, activo=None):
+    """(sección, sub-pestaña) de la página actual. La sub-pestaña se elige por ruta y, si la hay, por la vista ?v=."""
+    ruta = DETALLE.get(request.url.path, request.url.path)
+    if activo:
+        ruta = activo
+    v = request.query_params.get("v")
+    actual = f"{ruta}?v={v}" if v else ruta
+    for nombre, subs in NAV:
+        for u, t in subs:
+            if u == actual:
+                return nombre, u
+    for nombre, subs in NAV:
+        for u, t in subs:
+            if u.split("?")[0] == ruta:
+                return nombre, u
+    return None, None
+
+
 _con = None
 _fails = {}
 
@@ -122,8 +148,9 @@ def volver(f, defecto):
 
 def page(request, name, **ctx):
     u = request.session.get("user")
+    seccion, sub = ubicacion(request, ctx.get("activo"))
     return T.TemplateResponse(request, name, {"user": u, "csrf": request.session.get("csrf"), "cats": F.CATEGORIAS,
-                                              "nav": NAV, "fresc": I.frescura(db()) if u else None,
+                                              "nav": NAV, "seccion": seccion, "sub": sub, "fresc": I.frescura(db()) if u else None,
                                               "pend": _pendientes() if u else None, **ctx})
 
 
@@ -587,7 +614,7 @@ async def proveedor_vinculos(request: Request):
 
 
 @app.get("/stock", response_class=HTMLResponse)
-def stock_page(request: Request):
+def stock_page(request: Request, v: str = ""):
     user(request)
     con = db()
     cfg = F.load_cfg(con)
@@ -603,7 +630,7 @@ def stock_page(request: Request):
     ajuste = [{"producto": p, "vida": VT.vida(con, p, pa), "objetivo": (pa.get(p) or {}).get("objetivo"),
                "proveedor": (pa.get(p) or {}).get("proveedor") or ""} for p in ST.productos(con)]
     pedidos = PD.sugerido(con, cfg)
-    return page(request, "stock.html", vitrina=sorted(VT.estado(con), key=lambda x: (x["dias"], x["producto"])), pedidos=pedidos,
+    return page(request, "stock.html", v=v if v in ("vitrina", "pedidos") else "", vitrina=sorted(VT.estado(con), key=lambda x: (x["dias"], x["producto"])), pedidos=pedidos,
                 ajuste=ajuste, provs=provs, dias_prov=[(g["rut"], g["nombre"], g["dias"], g["minimo"]) for g in pedidos if g["rut"]],
                 mensaje_pedido=PD.mensaje, sug=ST.sugerencias(con), entradas=entradas, prods=ST.productos(con),
                 hoy=date.today().isoformat(), msg=request.session.pop("msg", None), filas=filas, ajustes=aj, ultimo=ult, sin_vinculo=sin_vinculo,
@@ -635,10 +662,19 @@ async def stock_post(request: Request):
                 return float(str(f.get(k, "")).replace(",", ".")) if str(f.get(k, "")).strip() else None
             except ValueError:
                 return None
-        for p in ST.productos(con):
-            v, o = num(f"vida:{p}"), num(f"obj:{p}")
-            VT.guardar_ajuste(con, p, int(v) if v and v > 0 else None, o if o is not None and o >= 0 else None,
-                              str(f.get(f"prov:{p}", "")).strip() or None)
+        aj = VT.ajustes(con)
+        for p in ST.productos(con):       # solo cambia lo que trae el formulario (cada pestaña manda sus campos)
+            a = aj.get(p) or {}
+            vida, obj, prov = a.get("vida"), a.get("objetivo"), a.get("proveedor")
+            if f"vida:{p}" in f:
+                d = num(f"vida:{p}")
+                vida = int(d) if d and d > 0 else None
+            if f"obj:{p}" in f:
+                o = num(f"obj:{p}")
+                obj = o if o is not None and o >= 0 else None
+            if f"prov:{p}" in f:
+                prov = str(f.get(f"prov:{p}", "")).strip() or None
+            VT.guardar_ajuste(con, p, vida, obj, prov)
         for k in f.keys():
             if str(k).startswith("dias:"):
                 d = num(k)
@@ -656,7 +692,8 @@ async def stock_post(request: Request):
             if rut and clave and prod:
                 PV.vincular(con, rut, clave, "producto", prod, 1)
         request.session["msg"] = "Vínculos guardados: los pedidos de esos productos ya se suman solos al stock."
-    return RedirectResponse("/stock", 303)
+    v = str(f.get("v", ""))
+    return RedirectResponse("/stock" + (f"?v={v}" if v in ("vitrina", "pedidos") else ""), 303)
 
 
 @app.get("/seguimiento", response_class=HTMLResponse)
@@ -856,7 +893,7 @@ async def f29_post(request: Request):
 
 
 @app.get("/decisiones", response_class=HTMLResponse)
-def decisiones(request: Request):
+def decisiones(request: Request, v: str = ""):
     user(request)
     con = db()
     cfg = F.load_cfg(con)
@@ -871,7 +908,7 @@ def decisiones(request: Request):
     sim = SIM.base(con, cfg)
     if sim:
         sim["elasticidad"] = SIM.elasticidad(con, cfg)
-    return page(request, "decisiones.html", sim=sim, sim_json=json.dumps(sim, default=str), dias=dias, mapa=mapa, est=A.estimacion(con), precios=precios,
+    return page(request, "decisiones.html", v="tendencias" if v == "tendencias" else "", sim=sim, sim_json=json.dumps(sim, default=str), dias=dias, mapa=mapa, est=A.estimacion(con), precios=precios,
                 tend=tend, rec=A.recomendaciones(dias, mapa, precios, tend), desde=desde, hasta=hasta,
                 ini=A.ventanas(con)[0])
 
@@ -955,7 +992,7 @@ def _post_importacion(con, tipos, msgs):
     if "productos" in tipos:
         n = S.detectar(con, avisar_desde=(date.today() - timedelta(days=30)).isoformat())
         if n:
-            msgs.append(("ok", f"Detecté {len(n)} cambios nuevos en la carta (precios o productos). Míralos en Seguimiento."))
+            msgs.append(("ok", f"Detecté {len(n)} cambios nuevos en la carta (precios o productos). Míralos en Productos → Cambios."))
 
 
 @app.post("/cargar")

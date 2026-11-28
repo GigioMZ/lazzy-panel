@@ -32,7 +32,7 @@ def rutina(con, hoy=None):
         {"quien": "guille", "frec": "mensual", "corto": "Subir el stock de FUDO", "cuando": "Con cada ajuste y al cierre del mes", "que": "Exportar el stock de FUDO y subirlo (o mandarlo al bot): cuando anoten merma, "
          "después de contar la vitrina y el último día del mes.", "ok": bool(st and (hoy - date.fromisoformat(st)).days <= 10),
          "estado": f"último stock: {st}" if st else "todavía no hay stock cargado", "url": "/stock"},
-        {"quien": "todos", "corto": "Leer el resumen de la semana", "cuando": "Lunes", "que": "Leer el resumen del bot y mirar el Tablero y Seguimiento (5 minutos).", "ok": None, "url": "/"},
+        {"quien": "todos", "corto": "Leer el resumen de la semana", "cuando": "Lunes", "que": "Leer el resumen del bot y mirar el Tablero y Productos → Cambios (5 minutos).", "ok": None, "url": "/"},
         {"quien": "guille", "frec": "mensual", "corto": f"Subir compras del SII de {I.mes_largo(ant)}", "cuando": "Primeros días del mes", "que": f"Descargar del SII el registro de compras de {I.mes_largo(ant)} y subirlo.",
          "ok": bool(sii), "estado": "listo" if sii else "falta", "url": "/cargar"},
         {"quien": "guille", "corto": "Revisar el cierre del mes", "cuando": "Primeros días del mes", "que": "Revisar la lista de cierre del mes anterior y clasificar proveedores nuevos.",
