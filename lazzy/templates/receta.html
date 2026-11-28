@@ -15,6 +15,25 @@
 <div class="kpi"><div class="t">Margen {{ tip('margen') }}</div><div class="n">{{ (100*(1-costo/precio))|pct(0) if deja is not none else '—' }}</div><div class="d">{% if deja is not none %}{% set m = 100*(1-costo/precio) %}<span class="st {{ 'ok' if m>=60 else 'warn' if m>=35 else 'bad' }}">{{ 'Bueno' if m>=60 else 'Regular' if m>=35 else 'Bajo' }}</span>{% endif %}</div></div>
 </div>
 
+{% if rend %}<section class="bloque" id="rendimiento"><h2>Cómo le ha ido {{ tip('rendimiento') }}</h2>
+<div class="filtros rango" role="group" aria-label="Período">{% for k, n, _ in rangos %}<a class="chip" href="/receta?p={{producto|urlencode}}&r={{k}}#rendimiento" aria-pressed="{{'true' if rd_clave == k else 'false'}}">{{n}}</a>{% endfor %}
+<form class="fila" method="get" action="/receta" style="gap:6px"><input type="hidden" name="p" value="{{producto}}"><label>Desde <input type="date" name="desde" value="{{rd_desde}}"></label><label>hasta <input type="date" name="hasta" value="{{rd_hasta}}"></label><button class="btn sec mini">Ver</button></form></div>
+<p class="sub">Del {{rd_desde[8:10]}}/{{rd_desde[5:7]}}/{{rd_desde[:4]}} al {{rd_hasta[8:10]}}/{{rd_hasta[5:7]}}/{{rd_hasta[:4]}} ({{rend.abiertos}} días abiertos; las ventas llegan hasta el último reporte de FUDO).</p>
+<div class="kpis">
+<div class="kpi"><div class="t">Unidades vendidas</div><div class="n">{{rend.unidades|num}}</div><div class="d">{% if rend.en_combos %}+{{rend.en_combos|num}} dentro de combos{% else %}solo, sin combos{% endif %}</div></div>
+<div class="kpi"><div class="t">Por día abierto</div><div class="n">{{rend.por_dia|string|replace('.', ',')}}</div><div class="d">{% if rend.cambio is not none %}<span class="delta {{'sube' if rend.cambio >= 0 else 'baja'}}">{{'▲' if rend.cambio >= 0 else '▼'}} {{rend.cambio|abs}}%</span> vs. el período anterior{% else %}sin período anterior para comparar{% endif %}</div></div>
+<div class="kpi"><div class="t">Venta con IVA</div><div class="n">{{rend.venta|clp}}</div><div class="d">{% if rend.precio_prom %}cobrado en promedio a {{rend.precio_prom|clp}}{% endif %}</div></div>
+<div class="kpi"><div class="t">Ganancia estimada {{ tip('ganancia_producto') }}</div><div class="n">{{rend.ganancia|clp}}</div><div class="d">{% if rend.costo is none %}falta su costo para calcularla{% else %}sin IVA, con el costo de hoy; sin contar los combos{% endif %}</div></div>
+{% if rend.lugar and rend.lugar.de >= 3 %}<div class="kpi"><div class="t">Lugar en {{rend.lugar.categoria}}</div><div class="n">#{{rend.lugar.n}}</div><div class="d">de {{rend.lugar.de}} productos, por unidades</div></div>{% endif %}
+</div>
+<div class="dos" style="margin-top:18px"><div><h3>Unidades por {{rend.grafico.periodo}}</h3><div class="grafico"><canvas id="rd" role="img" aria-label="Unidades vendidas por {{rend.grafico.periodo}}"></canvas></div></div>
+<div><h3>Por día de la semana</h3><p class="sub">Promedio de unidades por día abierto, con combos.</p>
+{% set mx = (rend.semana|map(attribute='prom')|max) if rend.semana else 0 %}<div class="barras-dia">{% for d in rend.semana %}<div><span>{{d.dia}}</span><i style="width:{{ (100*d.prom/mx)|round if mx else 0 }}%"></i><b>{{d.prom|string|replace('.', ',')}}</b></div>{% endfor %}</div>
+{% if rend.merma %}<p style="margin-top:12px"><b>Merma anotada:</b> {{rend.merma}} unidades{% if rend.merma_valor %} ({{rend.merma_valor|clp}} al costo){% endif %}.</p>{% endif %}
+{% if rend.combos %}<p class="nota" style="margin-top:12px">Combos que lo incluyen: {{rend.combos|join(', ')}}.</p>{% endif %}
+{% if rend.eventos %}<h3 style="margin-top:14px">Cambios en el período</h3><ul class="lista-ev">{% for e in rend.eventos %}<li><b>{{e.fecha[8:10]}}/{{e.fecha[5:7]}}</b> {{e.titulo}}</li>{% endfor %}</ul><p class="nota"><a href="/seguimiento">Ver el efecto en Seguimiento</a></p>{% endif %}
+</div></div></section>{% endif %}
+
 {% if costo is not none %}<section class="bloque"><h2>Probar otro precio</h2>
 <p class="sub">Escribe un precio de carta (con IVA) y mira cuánto te dejaría. No cambia nada: el precio real se cambia en FUDO.</p>
 <div class="fila" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><label>Precio con IVA <input class="n" id="sim" inputmode="numeric" value="{{precio_bruto or ''}}"></label>
@@ -41,7 +60,13 @@
 {% if not lineas %}<section class="bloque"><h2>Costo fijo</h2><p class="sub">Para productos que compras hechos: lo que te cobra el proveedor por unidad, sin IVA.</p>
 <form class="fila" method="post" action="/productos/costo"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="producto" value="{{producto}}"><input type="hidden" name="volver" value="/receta?p={{producto|urlencode}}">
 <label>Costo por unidad sin IVA <input class="n" name="costo" value="{{fijo.costo if fijo else ''}}" inputmode="numeric"></label><button class="btn">Guardar costo</button></form></section>{% endif %}{% endblock %}
-{% block js %}{% if costo is not none %}<script>(function(){var c={{costo}},iva={{iva}},i=document.getElementById('sim'),o=document.getElementById('simr');
+{% block js %}{% if rend %}<script src="/static/chart.umd.js"></script><script>
+LZ.base(); (function(){const D={{rd_json|safe}};
+new Chart(document.getElementById('rd'),{type:'bar',data:{labels:D.labels,datasets:[
+ {label:'Solo',data:D.solos,backgroundColor:LZ.azul,maxBarThickness:22,stack:'u'},
+ {label:'Dentro de combos',data:D.combos,backgroundColor:LZ.oro,maxBarThickness:22,stack:'u',hidden:!D.combos.some(x=>x)}]},
+ options:{interaction:{mode:'index',intersect:false},scales:{x:{stacked:true,grid:{display:false},ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:9}},y:{stacked:true,beginAtZero:true,ticks:{precision:0,maxTicksLimit:6}}},
+ plugins:{legend:{display:D.combos.some(x=>x)},tooltip:{callbacks:{footer:it=>{const p=D.precio[it[0].dataIndex];return p?'Precio promedio: '+LZ.clp(p):''}}}}}});})();</script>{% endif %}{% if costo is not none %}<script>(function(){var c={{costo}},iva={{iva}},i=document.getElementById('sim'),o=document.getElementById('simr');
 function f(){var b=parseInt(String(i.value).replace(/\D/g,''),10);if(!b){o.textContent='';return}var n=b/(1+iva),d=n-c,m=100*d/n;
 o.textContent='Te dejaría '+LZ.clp(d)+' por unidad, un margen de '+Math.round(m)+'%.';}
 i.addEventListener('input',f);f();})();</script>{% endif %}{% endblock %}

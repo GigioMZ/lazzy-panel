@@ -38,6 +38,7 @@ from . import vitrina as VT
 from . import proveedores as PV
 from . import seguimiento as S
 from . import ayuda as AY
+from . import rendimiento as RD
 from .auth import check_password
 from .db import connect
 from .glosario import CAT_NOMBRE, CATEGORIAS_UI, GLOSARIO, GRUPO_NOMBRE
@@ -388,7 +389,7 @@ async def producto_costo(request: Request):
 
 
 @app.get("/receta", response_class=HTMLResponse)
-def receta(request: Request, p: str):
+def receta(request: Request, p: str, r: str = "180", desde: str = "", hasta: str = ""):
     user(request)
     con = db()
     lineas = [dict(r) for r in con.execute(
@@ -409,7 +410,11 @@ def receta(request: Request, p: str):
     costo = total if total is not None else (fijo["costo"] if fijo else None)
     vendidos = con.execute("SELECT SUM(cantidad) FROM venta_producto WHERE producto=? AND fecha >= date(?, '-89 day')",
                            (p, ult or "2000-01-01")).fetchone()[0]
-    return page(request, "receta.html", producto=p, lineas=lineas, total=total, fijo=fijo, costo=costo, iva=iva,
+    a, b, clave = RD.periodo(con, r, desde, hasta)
+    rend = RD.producto(con, F.load_cfg(con), p, a, b) if ult else None
+    return page(request, "receta.html", rend=rend, rd_desde=a, rd_hasta=b, rd_clave=clave, rangos=RD.RANGOS,
+                rd_json=json.dumps(rend["grafico"]) if rend else "null",
+                producto=p, lineas=lineas, total=total, fijo=fijo, costo=costo, iva=iva,
                 precio=precio, precio_bruto=precio_bruto, precio_fudo=fudo, manual=manual, en_fudo=bool(ult),
                 vendidos=round(vendidos or 0), todos=todos_productos(con), activo="/productos",
                 insumos=[dict(r) for r in con.execute("SELECT * FROM insumo ORDER BY nombre")])

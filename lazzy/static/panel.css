@@ -351,3 +351,8 @@ input[type=date]{min-height:36px}
 @media (max-width:860px){.barra-sup{margin:-6px 0 6px}}
 
 .tabla table.envuelve th{white-space:normal;vertical-align:bottom}
+.barras-dia{display:grid;gap:6px;max-width:420px}
+.barras-dia div{display:grid;grid-template-columns:38px 1fr 40px;align-items:center;gap:8px;font-size:14px}
+.barras-dia i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--azul);min-width:2px}
+.barras-dia b{text-align:right;font-weight:600}
+.lista-ev{margin:6px 0;padding-left:18px}.lista-ev li{margin-bottom:4px}

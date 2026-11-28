@@ -72,6 +72,11 @@ GLOSARIO = {
     "utilidad_vs_compras": ("Utilidad y compras", "La utilidad resta lo que costó lo que se vendió: unidades vendidas por el costo de cada producto (su receta o su última factura), más la merma medida con el stock. Las compras del mes son otra cuenta: sirven para la caja y el IVA, pero no dicen cuánto se ganó, porque lo comprado puede venderse en otro mes."),
     "puente": ("Cómo calzan las dos cuentas", "Lo comprado = costo de lo vendido + merma + lo que aumentó el stock + diferencia. La diferencia sin explicar es stock de insumos que no se cuenta (café, leche), merma no anotada o costos mal cargados. Si acumulada pasa de 5% de la venta, vale la pena revisar."),
     "stock": ("Stock", "Parte del stock que suben desde FUDO. El panel le suma lo que llega en facturas vinculadas a un producto y le resta lo vendido. Cuando suben el stock de nuevo, la diferencia con lo esperado es merma (si falta) o una entrada sin factura (si sobra), y la cuenta vuelve a partir de lo contado."),
+    "rendimiento": ("Cómo le ha ido", "Las ventas de este producto en el período que elijas: unidades solas y dentro de combos, venta, "
+                    "ganancia estimada, comparación con el período anterior del mismo largo y su lugar en la categoría. "
+                    "Las ventas llegan hasta el último reporte de FUDO."),
+    "ganancia_producto": ("Ganancia estimada", "Venta sin IVA del producto menos lo que costaron las unidades vendidas, con el costo de hoy. "
+                          "No incluye lo vendido dentro de combos ni sueldos ni gastos del local."),
     "vitrina": ("En vitrina", "Lo que salió del congelador a la vitrina. Congelado no vence; en vitrina dura los días que definan para cada producto. "
                "Lo vendido se descuenta de la tanda más antigua primero, y el último día el bot avisa lo que quedaría."),
     "pedido": ("Pedido sugerido", "Pedido = objetivo − lo que hay hoy. Objetivo = venta diaria de las últimas 4 semanas × días entre pedidos + mínimo de FUDO "

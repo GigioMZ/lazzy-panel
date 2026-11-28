@@ -67,17 +67,23 @@ def _movimientos(con, productos):
     for r in con.execute("SELECT producto p, fecha f, SUM(cantidad) q FROM venta_producto GROUP BY 1, 2"):
         for prod in ([r["p"]] if r["p"] not in partes else partes[r["p"]]):
             if prod in productos:
-                sal.setdefault(prod, []).append((r["f"], r["q"], None))
+                sal.setdefault(prod, []).append((r["f"], r["q"], "venta"))
     return ent, sal
 
 
 def _despues(mov, conteo):
-    """¿El movimiento es posterior al conteo? Los del mismo día del corte cuentan después solo si se anotaron después."""
+    """¿El movimiento es posterior al conteo?
+    Ventas: las de días posteriores al corte (hasta dónde reflejaba ventas el stock contado).
+    Entradas (facturas, llegadas, merma): las de días posteriores al día del conteo; las del mismo día, solo si se
+    anotaron después de contar (lo que llegó antes ya estaba en el conteo)."""
     f, _, creado = mov
     if conteo is None:
         return True
-    if f != conteo["corte"]:
+    if creado == "venta":
         return f > conteo["corte"]
+    dia = conteo.get("fecha") or conteo["corte"]
+    if f != dia:
+        return f > dia
     return bool(creado and conteo.get("creado") and creado >= conteo["creado"])
 
 
