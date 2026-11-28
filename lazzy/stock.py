@@ -44,7 +44,7 @@ def guardar(con, filas, fecha=None, corte=None):
     corte = corte or corte_ahora()
     ahora = datetime.now().isoformat(timespec="microseconds")
     con.execute("DELETE FROM stock_conteo WHERE fecha=?", (fecha,))
-    con.executemany("INSERT INTO stock_conteo(fecha,producto,cantidad,minimo,corte,creado) VALUES (?,?,?,?,?,?)",
+    con.executemany("INSERT INTO stock_conteo(fecha,producto,cantidad,minimo,corte,creado,origen) VALUES (?,?,?,?,?,?,'archivo')",
                     [(fecha, f["producto"], f["cantidad"], f.get("minimo"), corte, ahora) for f in filas])
     con.commit()
     return {"productos": len(filas), "fecha": fecha, "corte": corte}
@@ -95,9 +95,14 @@ def _suma(movs, a, b=None):
 
 
 def _conteos(con):
+    """Conteos por producto. El último archivo de stock de FUDO manda: es 100% real, así que lo de antes en el mismo día
+    se reemplaza (guardar) y los productos que ya no vienen en él salen del stock."""
+    vigentes = {r[0] for r in con.execute("SELECT producto FROM stock_conteo WHERE origen='archivo' AND fecha = "
+                                          "(SELECT MAX(fecha) FROM stock_conteo WHERE origen='archivo')")}
     por = {}
-    for r in con.execute("SELECT * FROM stock_conteo ORDER BY fecha"):
-        por.setdefault(r["producto"], []).append(dict(r))
+    for r in con.execute("SELECT * FROM stock_conteo ORDER BY fecha, creado"):
+        if not vigentes or r["producto"] in vigentes:
+            por.setdefault(r["producto"], []).append(dict(r))
     return por
 
 
@@ -203,10 +208,12 @@ def ajustar(con, producto, cantidad, fecha=None, corte=None):
     esp = next((x["esperado"] for x in estado(con, F.load_cfg(con)) if x["producto"] == producto), None)
     fecha = fecha or date.today().isoformat()
     minimo = con.execute("SELECT minimo FROM stock_conteo WHERE producto=? ORDER BY fecha DESC LIMIT 1", (producto,)).fetchone()
+    # si ese día se subió el archivo, el ajuste lo reemplaza pero el producto sigue siendo parte de ese archivo
+    previo = con.execute("SELECT origen FROM stock_conteo WHERE fecha=? AND producto=?", (fecha, producto)).fetchone()
     con.execute("DELETE FROM stock_conteo WHERE fecha=? AND producto=?", (fecha, producto))
-    con.execute("INSERT INTO stock_conteo(fecha,producto,cantidad,minimo,corte,creado) VALUES (?,?,?,?,?,?)",
+    con.execute("INSERT INTO stock_conteo(fecha,producto,cantidad,minimo,corte,creado,origen) VALUES (?,?,?,?,?,?,?)",
                 (fecha, producto, float(cantidad), minimo[0] if minimo else None, corte or corte_ahora(),
-                 datetime.now().isoformat(timespec="microseconds")))
+                 datetime.now().isoformat(timespec="microseconds"), previo[0] if previo and previo[0] == "archivo" else "ajuste"))
     con.commit()
     return esp
 

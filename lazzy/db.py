@@ -175,7 +175,14 @@ def _m9(con):
     """)
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9]
+def _m10(con):
+    """Origen de cada conteo: el archivo de stock de FUDO (reemplaza todo) o un ajuste de un producto por el bot."""
+    con.execute("ALTER TABLE stock_conteo ADD COLUMN origen TEXT")
+    con.execute("UPDATE stock_conteo SET origen = CASE WHEN fecha IN (SELECT fecha FROM stock_conteo GROUP BY fecha "
+                "HAVING COUNT(*) >= 5) THEN 'archivo' ELSE 'ajuste' END")
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10]
 
 
 def migrar(con):

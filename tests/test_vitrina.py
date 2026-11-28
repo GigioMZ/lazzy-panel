@@ -117,3 +117,14 @@ def test_nombre_ambiguo_pregunta():
     r = ST._items(con, "2 cheesecake")
     assert r["items"] == [] and "¿Cheesecake Prestigio o Cheesecake berries?" in r["faltan"][0]
     assert ST._items(con, "2 cheesecake berries")["items"] == [("Cheesecake berries", 2)]
+
+
+def test_archivo_de_stock_reemplaza_todo():
+    con = _base()
+    ST.registrar_llegada(con, "Brownies", 10, "2026-11-01", "", "bot")     # mismo día, antes de subir el archivo
+    ST.ajustar(con, "Brownies", 50, "2026-11-01", "2026-11-01")
+    ST.guardar(con, [{"producto": "Cheesecake berries", "cantidad": 7, "minimo": 4}], "2026-11-01", "2026-11-01")
+    est = ST.estado(con, load_cfg(con), date(2026, 11, 1))
+    assert [(x["producto"], x["esperado"]) for x in est] == [("Cheesecake berries", 7)]     # Brownies ya no viene en el archivo
+    ST.ajustar(con, "Cheesecake berries", 5, "2026-11-01", "2026-11-01")                  # ajuste después del archivo sí cuenta
+    assert ST.estado(con, load_cfg(con), date(2026, 11, 1))[0]["esperado"] == 5
