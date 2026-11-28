@@ -6,7 +6,7 @@
 <select name="mes" onchange="this.form.submit()" aria-label="Elegir un mes"><option value="">Un mes…</option>{% for m in meses %}<option value="{{m}}" {{'selected' if mes == m}}>{{m|mesl}}</option>{% endfor %}</select>
 <label>Desde <input type="date" name="desde" value="{{d0}}"></label><label>hasta <input type="date" name="hasta" value="{{d1}}" max="{{ultimo}}"></label><button class="btn sec mini">Ver</button></form>
 <p class="sub">{{nombre}}: del {{tur.desde.day}}/{{tur.desde.month}}/{{tur.desde.year}} al {{tur.hasta.day}}/{{tur.hasta.month}}/{{tur.hasta.year}} ({{tur.dias_rango}} días). Ventas cargadas hasta el {{ultimo.day}}/{{ultimo.month}}. La venta de cada hora se asigna a quien estaba de turno.</p>
-<div class="metas">{% for x in tur.personas %}<div class="meta-c {{ ('ok' if x.deja >= 0 else 'bad') if x.deja is defined else '' }}"><div class="t">{{x.persona}}{% if not x.en_resultado %} <span class="nota">fuera del estado de resultados</span>{% endif %}</div>
+<div class="metas">{% for x in tur.personas %}<div class="meta-c {{ ('ok' if x.deja >= 0 else 'bad') if x.deja is defined else '' }}"><div class="t">{{x.persona}}{% if not x.en_resultado %} <span class="nota">sin boleta</span>{% endif %}</div>
 <div class="n">{{x.venta|clp}} <span class="nota">vendido en su turno, con IVA</span></div>
 <dl class="ind"><div><dt>Días y horas trabajadas</dt><dd>{{x.dias}} días, {{x.horas|round|int}} h</dd></div>
 <div><dt>Venta por hora</dt><dd>{{x.por_hora|clp}} <span class="nota">con IVA</span></dd></div>
@@ -16,7 +16,7 @@
 <form class="fila" method="post" action="/turnos" style="margin-top:8px"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="pago"><input type="hidden" name="persona" value="{{x.persona}}">
 <label class="nota">Pago al mes <input class="n" name="pago" value="{{x.pago if x.pago and x.pago_origen == 'anotado' else ''}}" placeholder="{{x.pago if x.pago else 'monto'}}" inputmode="numeric" aria-label="Pago mensual de {{x.persona}}"></label><button class="btn sec mini">Guardar</button></form>
 {% if x.pago_origen != 'anotado' and x.pago %}<p class="nota">Se usa el total de sueldos e imposiciones del estado de resultados.</p>{% endif %}
-{% if not x.en_resultado %}<p class="nota">Su pago solo se usa para esta comparación; no entra al estado de resultados.</p>{% endif %}</div>{% endfor %}</div>
+{% if not x.en_resultado %}<p class="nota">Su pago entra al estado de resultados como «sueldo sin boleta» (sin imposiciones ni IVA). Se ve y se ajusta en <a href="/costos-fijos">Gastos fijos</a>.</p>{% endif %}</div>{% endfor %}</div>
 <p class="nota">Margen = venta sin IVA menos el costo de lo vendido en el período ({{tur.pct_costo|string|replace('.',',')}}% de la venta). Es lo que deja la venta de su turno para pagar sueldos, gastos y ganancia; no incluye gastos del local.</p>
 <div class="filtros" role="group" aria-label="Día">{% for d in range(6) %}<button type="button" class="chip" data-dia="{{d}}" aria-pressed="{{'true' if d == 0 else 'false'}}">{{dias[d]}}</button>{% endfor %}</div>
 <div class="grafico" style="height:240px"><canvas id="gHoras" role="img" aria-label="Venta promedio por hora y quién atiende"></canvas></div>
@@ -27,7 +27,7 @@
 <form method="post" action="/turnos"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="agregar">
 <div class="campos tres"><label class="campo"><span>Persona</span><input name="persona" required></label><label class="campo"><span>Desde</span><input type="time" name="desde" required></label><label class="campo"><span>Hasta</span><input type="time" name="hasta" required></label></div>
 <p class="radios">{% for d in range(7) %}<label><input type="checkbox" name="dia" value="{{d}}"> {{dias[d]}}</label>{% endfor %}</p>
-<p class="radios"><label><input type="checkbox" name="en_resultado" value="1" checked> Su sueldo está en el estado de resultados</label></p><button class="btn">Agregar turno</button></form></details></section>
+<p class="radios"><label><input type="checkbox" name="en_resultado" value="1" checked> Tiene contrato (su sueldo está en «Sueldos e imposiciones»)</label></p><button class="btn">Agregar turno</button></form></details></section>
 
 {% endblock %}
 {% block js %}<script src="/static/chart.umd.js"></script><script>

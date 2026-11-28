@@ -21,6 +21,7 @@ CATEGORIAS = {  # categoría -> grupo del estado de resultados
     "sandwiches": "costo_venta", "bebidas": "costo_venta", "envases": "costo_venta",
     "otros_insumos": "costo_venta",
     "remuneraciones": "personal",
+    "sueldo_sin_boleta": "personal",     # pagos a personas sin contrato: costo del negocio, sin IVA ni imposiciones
     "comision_tarjetas": "gasto_operacional", "comision_delivery": "gasto_operacional",
     "seguridad": "gasto_operacional", "telecom": "gasto_operacional", "servicios": "gasto_operacional",
     "marketing": "gasto_operacional", "mantencion": "gasto_operacional", "honorarios": "gasto_operacional",
@@ -387,6 +388,25 @@ def ventas_por_hora(con, periodo):
     return [dict(r) for r in con.execute(
         "SELECT hora, SUM(bruto) bruto, SUM(tickets) tickets FROM venta_hora "
         "WHERE fecha >= ? AND fecha < ? GROUP BY hora ORDER BY hora", mes_rango(periodo))]
+
+
+def precio_carta(con, producto):
+    """Precio de carta con IVA: el puesto en el panel o, si no, el precio unitario que más se repite en las ventas
+    recientes (el promedio cobrado se ensucia con descuentos, combos y tamaños)."""
+    m = con.execute("SELECT precio FROM producto_manual WHERE producto=? AND precio IS NOT NULL", (producto,)).fetchone()
+    if m and m[0]:
+        return int(m[0])
+    cuenta = {}
+    for i, r in enumerate(con.execute("SELECT bruto, cantidad FROM venta_producto WHERE producto=? AND cantidad > 0 "
+                                      "ORDER BY fecha DESC LIMIT 30", (producto,))):
+        q, b = r[1], r[0]
+        if q == int(q) and b % int(q) == 0:
+            p = int(b // int(q))
+            n, primero = cuenta.get(p, (0, i))
+            cuenta[p] = (n + 1, primero)
+    if cuenta:
+        return max(cuenta.items(), key=lambda x: (x[1][0], -x[1][1]))[0]
+    return None
 
 
 def medios_pago(con, periodo):

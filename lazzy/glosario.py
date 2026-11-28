@@ -94,7 +94,7 @@ CATEGORIAS_UI = [
         ("cafe", "Café"), ("leche", "Leche"), ("te", "Té, chai y matcha"), ("pasteleria", "Pastelería y galletas"),
         ("sandwiches", "Sándwiches"), ("bebidas", "Bebidas y jugos"), ("envases", "Vasos y envases"),
         ("otros_insumos", "Otros insumos (chocolate, jarabes)")]),
-    ("Sueldos", [("remuneraciones", "Sueldos e imposiciones")]),
+    ("Sueldos", [("remuneraciones", "Sueldos e imposiciones"), ("sueldo_sin_boleta", "Sueldos sin boleta (sin imposiciones)")]),
     ("Gastos del local", [
         ("servicios", "Luz, agua y gas"), ("telecom", "Internet y teléfono"), ("seguridad", "Alarma y seguridad"),
         ("comision_tarjetas", "Comisión de tarjetas (Transbank)"), ("comision_delivery", "Comisión de delivery"),

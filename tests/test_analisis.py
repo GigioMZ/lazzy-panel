@@ -30,7 +30,8 @@ def test_dias_mapa_estimacion_y_recomendaciones():
     assert est["dias"][0]["nombre"] == "lunes" and est["dias"][6]["abierto"] is False
     assert est["tendencia"] == 0.0 and est["dias"][0]["venta"] == dias[0]["venta"]
     rec = " | ".join(r["titulo"] for r in A.recomendaciones(dias, mapa, [], []))
-    assert "el martes es tu día más flojo" in rec and "Cuándo necesitas más manos" in rec
+    assert "el martes es tu día más flojo" in rec
+    assert "Cuándo necesitas más manos" not in rec      # con pocas ventas por hora no hay un peak que justifique otra persona
 
 
 def test_precio_redondo_y_sugerencias():
@@ -51,4 +52,10 @@ def test_precio_redondo_y_sugerencias():
     cfg["costo_producto"]["Cheesecake"]["costo"] = 2300   # necesita $4.990: +11%
     c = {x["producto"]: x for x in A.precios_a_revisar(con, cfg, "2026-10", "2026-10")}["Cheesecake"]
     assert c["accion"] == "precio" and c["sugerido"] == 4990 and c["nuevo_margen"] >= 45
-    assert c["extra_mes"] == round((4990 / 1.19 - 3773) * 100)
+    assert c["extra_mes"] == round((4990 - 4490) / 1.19 * 100)
+    # el precio de base es el de carta, no el promedio cobrado (que bajan los descuentos y combos)
+    con.executemany("INSERT INTO venta_producto VALUES (?,?,?,?,?)", [
+        ("2026-10-02", "Café C/Leche", "Mocca", 3, 11970), ("2026-10-03", "Café C/Leche", "Mocca", 4, 15960),
+        ("2026-10-04", "Café C/Leche", "Mocca", 3, 10000)])
+    from lazzy import finance as F
+    assert F.precio_carta(con, "Mocca") == 3990

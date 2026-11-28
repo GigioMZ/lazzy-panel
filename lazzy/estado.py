@@ -148,11 +148,10 @@ def caja(con, cfg, periodo):
     ant = menos(periodo, 1)
     f29 = con.execute("SELECT total FROM f29 WHERE periodo=?", (ant,)).fetchone()
     iva = f29[0] if f29 else F.iva_mes(con, ant, cfg)["f29_estimado"]
-    fuera = sum(pagos_fuera(con).values())
+    fuera = 0      # los pagos sin boleta ya están en sueldos (gasto fijo)
     filas = [("Ventas cobradas, con IVA", entra), ("Facturas de compras, con IVA (insumos, servicios, equipos, Transbank)", -compras),
              ("Sueldos, imposiciones y gastos sin factura", -(fijos + sin_factura)), (f"F29 de {ant} (se paga este mes)", -iva)]
-    if fuera:
-        filas.append(("Pagos por fuera (" + ", ".join(pagos_fuera(con)) + ")", -fuera))
+
     return {"filas": filas, "queda": sum(m for _, m in filas), "fuera": fuera, "f29_real": bool(f29), "completo": p["tiene_compras"]}
 
 

@@ -112,16 +112,33 @@ def estado(con, cfg, hoy=None):
     por = _conteos(con)
     ent, sal = _movimientos(con, set(por))
     costos = cfg["costo_producto"]
+    recientes = vendidos_recientes(con)
     out = []
     for p, cs in por.items():
         u = cs[-1]
         e, s = _suma(ent.get(p, []), u, hoy), _suma(sal.get(p, []), u, hoy)
         esperado = u["cantidad"] + e - s
         c = (costos.get(p) or {}).get("costo")
+        activo = esperado > 0 or p in recientes     # en 0 y sin ventas en 4 semanas: ya no se vende
         out.append({"producto": p, "conteo": u["cantidad"], "fecha": u["fecha"], "entradas": e, "ventas": s, "esperado": esperado,
-                    "minimo": u["minimo"], "bajo": u["minimo"] is not None and esperado <= u["minimo"], "costo": c,
+                    "minimo": u["minimo"], "bajo": activo and u["minimo"] is not None and esperado <= u["minimo"], "costo": c, "activo": activo,
                     "valor": round(max(esperado, 0) * c) if c is not None else None})
     return sorted(out, key=lambda x: x["producto"])
+
+
+def vendidos_recientes(con, dias=28):
+    """Productos (también dentro de combos) vendidos en las últimas `dias` con ventas cargadas."""
+    ult = con.execute("SELECT MAX(fecha) FROM venta_producto").fetchone()[0]
+    if not ult:
+        return set()
+    desde = (date.fromisoformat(ult) - timedelta(days=dias - 1)).isoformat()
+    nombres = [r[0] for r in con.execute("SELECT DISTINCT producto FROM venta_producto WHERE fecha >= ? AND cantidad > 0", (desde,))]
+    todos = [r[0] for r in con.execute("SELECT DISTINCT producto FROM venta_producto")]
+    out = set(nombres)
+    for n in nombres:
+        if "+" in n:
+            out |= {x for x in F.componentes(n, todos) if x}
+    return out
 
 
 def ajustes(con, cfg):

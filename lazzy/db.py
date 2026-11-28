@@ -182,7 +182,21 @@ def _m10(con):
                 "HAVING COUNT(*) >= 5) THEN 'archivo' ELSE 'ajuste' END")
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10]
+def _m11(con):
+    """Los pagos a personas sin contrato (Tupaj) pasan a ser un gasto fijo del estado de resultados."""
+    from .web_util import sincronizar_pagos
+    sincronizar_pagos(con)
+
+
+def _m12(con):
+    """Los sándwiches los trae hechos el suegro, sin factura propia: quedan marcados así para el stock y los pedidos."""
+    con.execute("INSERT OR IGNORE INTO producto_stock(producto) SELECT DISTINCT producto FROM stock_conteo WHERE producto IN "
+                "(SELECT producto FROM venta_producto WHERE categoria LIKE '%andwich%')")
+    con.execute("UPDATE producto_stock SET proveedor='SIN_FACTURA' WHERE proveedor IS NULL AND producto IN "
+                "(SELECT producto FROM venta_producto WHERE categoria LIKE '%andwich%')")
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12]
 
 
 def migrar(con):

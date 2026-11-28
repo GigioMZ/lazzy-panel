@@ -123,7 +123,14 @@ def sugerencias(con, cfg, cat=None, ya=()):
     """Hasta 3 combos nuevos con números: solo productos con costo cargado y que no estén ya combinados."""
     cat = cat or catalogo(con, cfg)
     iva = cfg["empresa"]["iva"]
-    simples = [p for k, p in cat.items() if not es_combo(k) and p["costo"] is not None and p["uds"] >= 10]
+    # solo productos que hoy se pueden vender: con stock (si se lleva) y con ventas en las últimas 4 semanas
+    from . import stock as ST
+    fin = _ultimo(con)
+    recientes = {r[0] for r in con.execute("SELECT DISTINCT producto FROM venta_producto WHERE fecha > ? AND cantidad > 0",
+                                           ((fin - timedelta(days=28)).isoformat(),))} if fin else set()
+    sin_stock = {x["producto"] for x in ST.estado(con, cfg) if x["esperado"] <= 0}
+    simples = [p for k, p in cat.items() if not es_combo(k) and p["costo"] is not None and p["uds"] >= 10
+               and k in recientes and k not in sin_stock]
     beb = sorted([p for p in simples if _tipo(p) == "bebida"], key=lambda p: -p["uds"])
     com = [p for p in simples if _tipo(p) == "comida"]
     if not beb or not com:

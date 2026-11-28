@@ -163,7 +163,26 @@ def por_categoria(con, cfg, d0, d1, top=5):
         (d0.isoformat(), d1.isoformat())) if r["b"] > 0]
     if len(rows) > top + 1:
         rows = rows[:top] + [("Otros", sum(x[1] for x in rows[top:]))]
+    # La venta total sale de un solo lado (Reporte de Ventas de FUDO). El reporte de Productos no trae los
+    # adicionales que se cobran aparte (por ejemplo leche vegetal): esa diferencia se muestra para que todo sume igual.
+    gap = total_neto(con, cfg, d0, d1) - sum(x[1] for x in rows)
+    if gap > 0:
+        rows.append((EXTRAS, gap))
     return [{"nombre": n, "neto": v} for n, v in rows]
+
+
+EXTRAS = "Adicionales sin producto"
+SIN_MEDIO = "Sin medio de pago registrado"
+
+
+def total_bruto(con, d0, d1):
+    """La venta del período, con IVA: siempre del Reporte de Ventas de FUDO (la misma cifra en todo el panel)."""
+    return con.execute("SELECT COALESCE(SUM(bruto),0) FROM venta_hora WHERE fecha BETWEEN ? AND ?",
+                       (str(d0), str(d1))).fetchone()[0]
+
+
+def total_neto(con, cfg, d0, d1):
+    return round(total_bruto(con, d0, d1) / (1 + cfg["empresa"]["iva"]))
 
 
 def top_productos(con, cfg, d0, d1, n=10):
@@ -181,9 +200,13 @@ def top_productos(con, cfg, d0, d1, n=10):
 
 
 def medios(con, d0, d1):
-    return [{"nombre": r["medio"].replace("Tarj.", "Tarjeta de").capitalize(), "bruto": r["b"]} for r in con.execute(
+    out = [{"nombre": r["medio"].replace("Tarj.", "Tarjeta de").capitalize(), "bruto": r["b"]} for r in con.execute(
         "SELECT medio, SUM(bruto) b FROM venta_medio_pago WHERE fecha BETWEEN ? AND ? GROUP BY medio HAVING b > 0 ORDER BY b DESC",
         (d0.isoformat(), d1.isoformat()))]
+    gap = total_bruto(con, d0, d1) - sum(x["bruto"] for x in out)
+    if gap > 0:     # lo vendido que no aparece cobrado en ningún medio de pago
+        out.append({"nombre": SIN_MEDIO, "bruto": gap})
+    return out
 
 
 def semanas(con, cfg, ultimo, n=12):

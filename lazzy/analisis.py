@@ -132,6 +132,10 @@ def precios_a_revisar(con, cfg, desde, hasta):
     for d in m["productos"]:
         if d["costo"] is None or not d["precio_neto"] or d["cantidad"] < 5:
             continue
+        carta = F.precio_carta(con, d["producto"])
+        if carta:       # se parte del precio de carta, no del promedio cobrado
+            d = dict(d, precio_bruto=carta, precio_neto=carta / (1 + iva),
+                     margen_pct=round(100 * (1 - d["costo"] / (carta / (1 + iva))), 1))
         meta = META_MARGEN.get(d["categoria"], META_DEFECTO)
         if d["margen_pct"] >= meta - 2:      # tolerancia: 1 o 2 puntos no justifican cambiar la carta
             continue
@@ -199,9 +203,11 @@ def recomendaciones(dias, mapa, precios, tend):
                     "texto": f"Es el bloque con menos venta ({', '.join(ds)}). Sirve para una promoción de horario (por ejemplo café + pastel) o para concentrar ahí los anuncios."})
         altos = sorted(bloques, reverse=True)[:3]
         t = ", ".join(f"{d} de {h}:00 a {h + 2}:00" for _, tk, d, h in altos)
-        out.append({"tipo": "apoyo", "titulo": "Cuándo necesitas más manos",
-                    "texto": f"Las horas más cargadas son {t}, con unas {round(altos[0][1])} ventas en esas 2 horas. "
-                             "Si alguna vez se suma una segunda persona o haces una activación en el local, que sea en esos horarios."})
+        prom = sum(x[1] for x in bloques) / len(bloques)
+        if altos[0][1] >= 12 and altos[0][1] >= 1.5 * prom:     # solo si de verdad hay un peak (6 ventas por hora o más)
+            out.append({"tipo": "apoyo", "titulo": "Cuándo necesitas más manos",
+                        "texto": f"Las horas más cargadas son {t}, con unas {round(altos[0][1])} ventas en esas 2 horas. "
+                                 "Si alguna vez se suma una segunda persona o haces una activación en el local, que sea en esos horarios."})
     if precios:
         p = [x for x in precios if x["accion"] == "precio"][:3]
         if p:

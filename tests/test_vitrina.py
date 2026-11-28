@@ -133,3 +133,11 @@ def test_archivo_de_stock_reemplaza_todo():
     assert [(x["producto"], x["esperado"]) for x in est] == [("Cheesecake berries", 7)]     # Brownies ya no viene en el archivo
     ST.ajustar(con, "Cheesecake berries", 5, "2026-11-01", "2026-11-01")                  # ajuste después del archivo sí cuenta
     assert ST.estado(con, load_cfg(con), date(2026, 11, 1))[0]["esperado"] == 5
+
+
+def test_productos_que_ya_no_se_venden():
+    con = _base()
+    con.execute("INSERT INTO stock_conteo(fecha,producto,cantidad,minimo,corte,origen) VALUES ('2026-11-01','Red Velvet',0,6,'2026-11-01','archivo')")
+    est = {x["producto"]: x for x in ST.estado(con, load_cfg(con), date(2026, 11, 2))}
+    assert not est["Red Velvet"]["activo"] and not est["Red Velvet"]["bajo"]       # en 0, sin ventas: no avisa
+    assert est["Brownies"]["activo"]

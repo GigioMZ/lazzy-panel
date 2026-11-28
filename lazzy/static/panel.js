@@ -43,3 +43,15 @@ window.LZ = {
     Chart.defaults.scale.border = { display: false };
   }
 };
+// En celular el menú y las sub-pestañas se deslizan hacia el lado: dejar a la vista la sección y pestaña activas.
+(function () {
+  function centrar(el) {
+    if (!el) return;
+    var c = el.parentElement;
+    while (c && c.scrollWidth <= c.clientWidth) c = c.parentElement;
+    if (c && c !== document.body && c !== document.documentElement)
+      c.scrollLeft += el.getBoundingClientRect().left - c.getBoundingClientRect().left - (c.clientWidth - el.offsetWidth) / 2;
+  }
+  function listo() { centrar(document.querySelector('.lado a.item.on')); centrar(document.querySelector('.subtabs a.on')); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', listo); else listo();
+})();

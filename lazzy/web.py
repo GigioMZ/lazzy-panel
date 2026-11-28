@@ -372,7 +372,7 @@ def estado_resultados(request):
     det = E.detalle(con, cfg, per)
     det.update(E.detalle_costo(est["cur"]))
     c = est["cur"]
-    fuera = sum(E.pagos_fuera(con).values())
+    fuera = 0      # los pagos sin boleta (Tupaj) ya están en sueldos
     fijos = c["personal"] + c["gasto_operacional"] - c["lineas"].get("gasto_operacional", {}).get("comision_tarjetas", 0)
     mc = 1 - (c["costo_venta"] + c["lineas"].get("gasto_operacional", {}).get("comision_tarjetas", 0)) / c["ventas"]["neto"] if c["ventas"]["neto"] else 0
     eq = {"fijos": fijos, "mc": round(100 * mc, 1), "fuera": fuera,
@@ -621,9 +621,11 @@ def stock_page(request: Request, v: str = ""):
     filas = ST.estado(con, cfg)
     aj = [a for a in ST.ajustes(con, cfg) if abs(a["dif"]) >= 1][:60]
     ult = con.execute("SELECT MAX(fecha) FROM stock_conteo").fetchone()[0]
+    marcados = {p for p, a in VT.ajustes(con).items() if a.get("proveedor") == "SIN_FACTURA"}
+    activos = {f["producto"] for f in filas if f["activo"]}
     sin_vinculo = [r[0] for r in con.execute(
         "SELECT DISTINCT s.producto FROM stock_conteo s WHERE NOT EXISTS (SELECT 1 FROM vinculo v WHERE v.tipo='producto' AND v.destino=s.producto) "
-        "ORDER BY 1")]
+        "ORDER BY 1") if r[0] in activos and r[0] not in marcados]
     mes = date.today().strftime("%Y-%m")
     entradas = [dict(r) for r in con.execute("SELECT * FROM stock_entrada ORDER BY id DESC LIMIT 15")]
     pa, provs = VT.ajustes(con), PD.proveedores(con)
@@ -685,6 +687,12 @@ async def stock_post(request: Request):
                 if d is not None and d >= 0:
                     PD.guardar_minimo(con, str(k)[4:], d)
         request.session["msg"] = "Ajustes guardados."
+    elif acc == "sin_factura":
+        aj = VT.ajustes(con)
+        for p in f.getlist("p"):
+            a = aj.get(p) or {}
+            VT.guardar_ajuste(con, p, a.get("vida"), a.get("objetivo"), "SIN_FACTURA")
+        request.session["msg"] = "Listo: esos productos se anotan al llegar y salen del aviso."
     elif acc == "vincular":
         for v in f.getlist("v"):
             rut, _, resto = str(v).partition("|")
@@ -825,6 +833,8 @@ async def turnos_post(request: Request):
             con.execute("INSERT OR REPLACE INTO parametro VALUES (?,?)", (clave, v))
         else:
             con.execute("DELETE FROM parametro WHERE clave=?", (clave,))
+        from .web_util import sincronizar_pagos
+        sincronizar_pagos(con)      # su pago es un gasto fijo del estado de resultados
     elif acc == "esperado":
         for k in ("luz", "agua"):
             v = str(f.get(k, "")).replace(".", "").replace("$", "").strip()

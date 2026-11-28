@@ -11,6 +11,7 @@ from .insights import clp
 from .proveedores import nombre as nombre_prov
 
 DIAS = 7        # días entre pedidos si no se configuró otro
+SIN_FACTURA_NOMBRE = "Llegan sin factura (sándwiches y otros)"
 MINIMO = 50000  # pedido mínimo de cada proveedor, con IVA, si no se configuró otro
 
 
@@ -74,7 +75,7 @@ def proveedor_de(con):
     out = {}
     for r in con.execute("SELECT rut, clave, destino, divisor FROM vinculo WHERE tipo='producto'"):
         out[r["destino"]] = (r["rut"], r["clave"], r["divisor"] or 1, textos.get((r["rut"], r["clave"])) or r["clave"], True)
-    for p, a in VT.ajustes(con).items():     # proveedor elegido a mano en el panel
+    for p, a in VT.ajustes(con).items():     # proveedor elegido a mano en el panel (o «llega sin factura»)
         if a.get("proveedor") and p not in out:
             out[p] = (a["proveedor"], None, 1, p, True)
     for s in ST.sugerencias(con):
@@ -112,7 +113,7 @@ def sugerido(con, cfg, hoy=None):
         if not objetivo:
             continue
         pedir = max(math.ceil(objetivo - hoy_q - 0.25), 0)
-        g = grupos.setdefault(rut, {"rut": rut, "nombre": nombre_prov(con, rut) if rut else "Sin proveedor asignado",
+        g = grupos.setdefault(rut, {"rut": rut, "nombre": SIN_FACTURA_NOMBRE if rut == "SIN_FACTURA" else nombre_prov(con, rut) if rut else "Sin proveedor asignado",
                                     "dias": dias, "items": []})
         g["items"].append({"producto": p, "ritmo": round(v, 1), "hoy": round(hoy_q, 1), "objetivo": objetivo, "fijo": fijo is not None,
                            "pedir": pedir, "texto": texto if rut else p, "divisor": div, "seguro": seguro,
@@ -120,7 +121,7 @@ def sugerido(con, cfg, hoy=None):
     costos = {p: (c or {}).get("costo") for p, c in cfg["costo_producto"].items()}
     for g in grupos.values():
         g["total"] = sum(1 for i in g["items"] if i["pedir"])
-        g["minimo"] = minimo_proveedor(con, g["rut"]) if g["rut"] else 0
+        g["minimo"] = minimo_proveedor(con, g["rut"]) if g["rut"] and g["rut"] != "SIN_FACTURA" else 0
         completar_minimo(g, costos, cfg["empresa"]["iva"])
         g["items"].sort(key=lambda i: (-i["pedir"], i["producto"]))
     return sorted(grupos.values(), key=lambda g: (g["rut"] == "", -g["total"], g["nombre"]))
@@ -143,7 +144,7 @@ def texto_bot(g, ult=None):
     for i in g["items"]:
         base = f"objetivo fijo {i['objetivo']:g}" if i["fijo"] else f"vende {i['ritmo']:g}/día".replace(".", ",")
         t.append(f"• {i['producto']}: hay ~{round(i['hoy']):g}, {base} → pedir {i['pedir']:g}" + ("" if i["seguro"] or not g["rut"] else " (proveedor probable)"))
-    if g["total"] and g["rut"]:
+    if g["total"] and g["rut"] and g["minimo"]:
         t.append(f"Total aprox.: {clp(g['valor'])} con IVA (mínimo {clp(g['minimo'])})")
         if g["agregado"]:
             t.append("Para llegar al mínimo adelanté: " + ", ".join(f"+{q:g} {p}" for p, q in g["agregado"].items())

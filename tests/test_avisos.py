@@ -33,3 +33,19 @@ def test_campanita_en_el_panel(tmp_path):
     login(c)
     t = c.get("/").text
     assert 'class="avisos"' in t and "Subir ventas y productos de FUDO" in t and "Ver la rutina completa" in t
+
+
+def test_pago_sin_boleta_es_gasto_fijo(tmp_path):
+    from lazzy import finance as F
+    from test_web import client, login
+    c, con = client(tmp_path)
+    tok = login(c)
+    con.execute("INSERT INTO turno(persona,dia,desde,hasta,en_resultado) VALUES ('Tupaj',0,'16:30','21:30',0)")
+    con.commit()
+    antes = F.pnl_mes(con, "2026-10", F.load_cfg(con))["personal"]
+    c.post("/turnos", data={"csrf": tok, "accion": "pago", "persona": "Tupaj", "pago": "660.000"})
+    p = F.pnl_mes(con, "2026-10", F.load_cfg(con))
+    assert p["personal"] == antes + 660000 and p["lineas"]["personal"]["sueldo_sin_boleta"] == 660000
+    c.post("/turnos", data={"csrf": tok, "accion": "pago", "persona": "Tupaj", "pago": "700000"})
+    assert tuple(con.execute("SELECT COUNT(*), MAX(monto) FROM costo_fijo WHERE nombre='Tupaj (sin boleta)'").fetchone()) == (1, 700000)
+    assert "Sueldos sin boleta" in c.get("/resultados?periodo=2026-10").text

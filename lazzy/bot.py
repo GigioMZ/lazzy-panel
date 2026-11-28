@@ -473,7 +473,7 @@ def corte_ahora_cl():
 
 def texto_stock(con):
     cfg = F.load_cfg(con)
-    filas = ST.estado(con, cfg, datetime.now(ZONA).date())
+    filas = [x for x in ST.estado(con, cfg, datetime.now(ZONA).date()) if x["activo"]]     # lo que ya no se vende no se lista
     if not filas:
         return "Todavía no hay stock cargado. Mándame el Excel de stock de FUDO."
     ult = max(x["fecha"] for x in filas)

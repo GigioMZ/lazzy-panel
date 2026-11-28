@@ -195,7 +195,15 @@ def test_stock_se_sube_por_el_panel(tmp_path):
     c.post("/cargar/confirmar", data={"csrf": csrf, "token": re.search(r'name="token" value="([0-9a-f]+)"', t).group(1), "accion": "guardar"})
     assert con.execute("SELECT cantidad, minimo FROM stock_conteo").fetchone()[:] == (16, 4)
     t = c.get("/stock").text
-    assert "Brownies" in t and "no tienen una factura vinculada" in t
+    assert "Brownies" in t and "Sin factura vinculada (1)" in t
+    c.post("/stock", data={"csrf": csrf, "accion": "sin_factura", "p": "Brownies"})
+    t = c.get("/stock").text
+    assert "Sin factura vinculada" not in t
+    from lazzy import pedidos as PD
+    from lazzy.finance import load_cfg
+    con.execute("INSERT INTO venta_producto VALUES (date('now','-3 day'),'Pasteleria','Brownies',3,7470)")
+    con.commit()
+    assert [g["nombre"] for g in PD.sugerido(con, load_cfg(con))] == [PD.SIN_FACTURA_NOMBRE]
     assert c.get("/turnos").status_code == 200 and "Compras de insumos" in c.get("/resultados?periodo=2026-10").text
 
 
