@@ -93,3 +93,16 @@ def test_vitrina_en_pausa_no_aparece_en_menu_ni_rutina(tmp_path):
     login(c)
     assert "?v=vitrina" not in c.get("/stock").text
     assert not any("vitrina" in x["corto"] for x in AY.rutina(con))
+
+
+def test_varias_bolsas_al_mismo_producto_promedian():
+    from lazzy import proveedores as PV
+    con = connect(":memory:")
+    con.execute("INSERT INTO compra(periodo,tipo_doc,rut,razon_social,folio,fecha_doc,exento,neto,iva_rec,iva_no_rec,total,origen) VALUES ('2026-11',33,'1-9','GFV',279,'2026-11-26',0,125600,0,0,0,'bot')")
+    for n, d, q, p in ((1, "HUILA 250", 8, 8500), (2, "KANTUTANI 250", 4, 8600), (3, "CAJAMARCA 250", 8, 7200)):
+        con.execute("INSERT INTO factura_linea(tipo_doc,rut,folio,n,descripcion,cantidad,precio_neto,total_neto) VALUES (33,'1-9',279,?,?,?,?,?)", (n, d, q, p, q * p))
+    con.commit()
+    for d in ("HUILA 250", "KANTUTANI 250", "CAJAMARCA 250"):
+        PV.vincular(con, "1-9", d, "producto", "Café en grano Premium")
+    c = con.execute("SELECT costo FROM producto_costo WHERE producto='Café en grano Premium'").fetchone()[0]
+    assert c == round((8 * 8500 + 4 * 8600 + 8 * 7200) / 20)

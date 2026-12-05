@@ -169,6 +169,8 @@ def recalcular(con, rut, clave, avisar=False):
         act = con.execute("SELECT actualizado FROM insumo WHERE id=?", (int(v["destino"]),)).fetchone()
         if act and (act["actualizado"] or "") <= ult["fecha_doc"]:
             con.execute("UPDATE insumo SET precio_formato=?, actualizado=? WHERE id=?", (costo, ult["fecha_doc"], int(v["destino"])))
+    if v["tipo"] == "producto":
+        _promediar(con, v["destino"])
     con.commit()
     if avisar and cambios:
         for c in cambios:
@@ -176,6 +178,29 @@ def recalcular(con, rut, clave, avisar=False):
                              f"de ${c['antes']:,} a ${c['ahora']:,} sin IVA. Ya actualicé el costo.".replace(",", "."))
         con.commit()
     return cambios
+
+
+def _promediar(con, destino):
+    """Un producto con varias líneas de factura vinculadas (por ejemplo, bolsas de café de distintos orígenes):
+    su costo de cada fecha es el promedio ponderado por cantidad, no la última línea leída."""
+    vs = con.execute("SELECT * FROM vinculo WHERE tipo='producto' AND destino=?", (destino,)).fetchall()
+    if len(vs) < 2:
+        return
+    por = {}
+    for v in vs:
+        for ln in lineas(con, v["rut"], v["clave"]):
+            q = ln.get("cantidad") or 1
+            a = por.setdefault(ln["fecha_doc"], [0.0, 0.0])
+            a[0] += ln["precio_neto"] / v["divisor"] * q
+            a[1] += q
+    if not por:
+        return
+    for f, (m, q) in por.items():
+        con.execute("INSERT OR REPLACE INTO producto_costo_hist VALUES (?,?,?,?)", (destino, f, round(m / q), "factura"))
+    ult = max(por)
+    act = con.execute("SELECT actualizado FROM producto_costo WHERE producto=?", (destino,)).fetchone()
+    if not act or (act["actualizado"] or "") <= ult:
+        con.execute("INSERT OR REPLACE INTO producto_costo VALUES (?,?,?,?)", (destino, round(por[ult][0] / por[ult][1]), "factura", ult))
 
 
 def revertir(con, rut, folio, fecha):
