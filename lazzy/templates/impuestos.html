@@ -1,12 +1,12 @@
-{% extends "base.html" %}{% from "_m.html" import th %}{% block title %}IVA{% endblock %}{% block main %}
-<div class="cab"><h1>IVA de cada mes</h1></div>
+{% extends "base.html" %}{% from "_m.html" import th %}{% block title %}IVA y F29{% endblock %}{% block main %}
+<div class="cab"><h1>IVA y F29</h1></div>
 <p class="sub">IVA de las ventas menos IVA de las compras, más el PPM: lo que se paga en el F29 de cada mes.</p>
 {% if msg %}<p class="aviso ok">{{msg}}</p>{% endif %}
 {% if ap.vencer %}{% set v = ap.vencer %}<section class="apartar bloque urgente"><div><div class="t">Por pagar: F29 de {{v.periodo|mesl}}</div><div class="n">{{v.monto|clp}}</div>
 <p>Vence el <b>{{v.pago.day}}/{{v.pago.month}}</b> (faltan {{v.dias}} días).{% if v.sin_sii %} Es estimado: falta subir las compras del SII de {{v.periodo|mesl}}, que bajan el monto.{% endif %} Cuando lo pagues, mándale el PDF al bot.</p></div></section>{% endif %}
-<section class="apartar bloque"><div><div class="t">Para {{ap.periodo|mesl}}: aparta cada semana {{tip('apartar')}}</div><div class="n">{{ap.por_semana|clp}}</div>
+{% if ap.debito_hoy %}<section class="apartar bloque"><div><div class="t">Para {{ap.periodo|mesl}}: aparta cada semana {{tip('apartar')}}</div><div class="n">{{ap.por_semana|clp}}</div>
 <p>El F29 de {{ap.periodo|mesl}} se paga hasta el <b>{{ap.pago.day}}/{{ap.pago.month}}</b> (faltan {{ap.dias}} días). Al cierre del mes serían unos <b>{{ap.cierre|clp}}</b>: el IVA de las ventas (van {{ap.debito_hoy|clp}}) menos el de las compras, que se completa con las facturas del mes.</p></div>
-<dl class="ind"><div><dt>IVA de las ventas, al cierre</dt><dd>{{ap.debito|clp}}</dd></div><div><dt>IVA de las compras (promedio)</dt><dd>-{{ap.credito|clp}}</dd></div><div><dt>PPM</dt><dd>{{ap.ppm|clp}}</dd></div></dl></section>
+<dl class="ind"><div><dt>IVA de las ventas, al cierre</dt><dd>{{ap.debito|clp}}</dd></div><div><dt>IVA de las compras (promedio)</dt><dd>-{{ap.credito|clp}}</dd></div><div><dt>PPM</dt><dd>{{ap.ppm|clp}}</dd></div></dl></section>{% endif %}
 <p class="aviso">Es una estimación hecha con las ventas de FUDO y las compras del SII. El monto oficial es el del formulario 29 que presenta la contadora. {{ tip('f29') }}</p>
 <div class="tabla bloque"><table><tr><th>Mes</th>{{ th('IVA que cobraste','iva_cobrado') }}{{ th('IVA de tus compras','iva_compras') }}{{ th('IVA a pagar','iva_pagar') }}{{ th('PPM','ppm') }}<th>Total a pagar al SII</th></tr>
 {% for r in rows %}<tr><td>{{r.periodo|mesl|capitalize}}</td><td>{{r.debito|clp}}</td>{% if r.tiene_compras %}<td>{{r.credito|clp}}</td><td>{{r.iva_a_pagar|clp}}</td><td>{{r.ppm|clp}}</td><td><b>{{r.f29_estimado|clp}}</b></td>{% else %}<td colspan="4" class="l">Falta el archivo de compras del SII de este mes</td>{% endif %}</tr>{% endfor %}</table></div>
