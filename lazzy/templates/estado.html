@@ -13,6 +13,7 @@
 
 <p class="veredicto" style="max-width:none">{{per|mesl|capitalize}}: {% if c.resultado_operacional >= 0 %}ganaste {{c.resultado_operacional|clp}}{% else %}perdiste {{c.resultado_operacional|abs|clp}}{% endif %}, {{c.pct.resultado|pct(0)}} de lo vendido.</p>
 <p class="veredicto-det">Utilidad sin IVA: lo vendido menos lo que costó lo que se vendió (unidades × costo de cada producto), sueldos y gastos. Lo que compraron en el mes está más abajo, aparte. {{tip('utilidad_vs_compras')}}</p>
+{% if desc %}<p class="nota">La venta es lo cobrado: ya descuenta {{desc|clp}} con IVA en descuentos del mes (tarjeta de fidelidad, vecinos). A precio de lista habría sido {{ (c.ventas.bruto + desc)|clp }}.</p>{% endif %}
 {% if c.cobertura < 90 %}<p class="aviso">El {{100 - c.cobertura}}% del costo es estimado, porque hay productos sin costo cargado. <a href="/productos?grupo=sin">Completar costos</a></p>{% endif %}
 {% if parcial %}<p class="aviso">El mes todavía no termina: las ventas y facturas van hasta hoy.</p>
 {% elif not c.tiene_compras %}<p class="aviso">Falta el archivo de compras del SII de este mes. Sin él, los costos están incompletos y el resultado sale mejor de lo real. <a href="/cargar">Subir archivos</a></p>{% endif %}

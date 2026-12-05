@@ -378,7 +378,7 @@ def estado_resultados(request):
     eq = {"fijos": fijos, "mc": round(100 * mc, 1), "fuera": fuera,
           "dia_fuera": round((fijos + fuera) / mc * (1 + cfg["empresa"]["iva"]) / c["equilibrio"]["dias_mes"]) if fuera and mc > 0 and c["equilibrio"]["dias_mes"] else None}
     return page(request, "estado.html", e=est, per=per, ps=ps, det=det, comp=E.composicion(est["cur"]),
-                puente=E.puente(con, cfg, per, ps), compras=est["cur"]["compras"], eq=eq, caja=E.caja(con, cfg, per),
+                puente=E.puente(con, cfg, per, ps), compras=est["cur"]["compras"], eq=eq, caja=E.caja(con, cfg, per), desc=F.descuentos(con, per + "-01", per + "-31"),
                 parcial=per >= hoy, ant=ps[i - 1] if i else None, sig=ps[i + 1] if i < len(ps) - 1 else None,
                 anio_ant=E.menos(per, 12), chart=json.dumps(chart), colores=E.COLOR)
 

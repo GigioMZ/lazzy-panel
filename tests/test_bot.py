@@ -107,7 +107,7 @@ def test_texto_cuentas_reemplaza_estimado(entorno):
     con.commit()
     antes = pnl_mes(con, "2026-11", load_cfg(con))["gasto_operacional"]
     resp.append({"gastos": [{"concepto": "Luz", "categoria": "servicios", "monto": 250730, "fecha": "2026-11-10"},
-                            {"concepto": "Agua", "categoria": "servicios", "monto": 33209}]})
+                            {"concepto": "Agua", "categoria": "servicios", "monto": 33209, "fecha": "2026-11-12"}]})
     bot.procesar({"message": {"chat": {"id": 7}, "text": "luz 250730, agua 33209"}})
     assert "Luz: $250.730" in tg.enviados[-1][1]
     cid = tg.enviados[-1][2][0][0]["callback_data"].split(":")[1]

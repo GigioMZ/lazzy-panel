@@ -19,8 +19,21 @@ def import_fudo_report(con, path):
             con.execute(f"DELETE FROM {table} WHERE fecha BETWEEN ? AND ?", (min(r[0] for r in rows), max(r[0] for r in rows)))
         con.executemany(f"INSERT OR REPLACE INTO {table} VALUES (?,?,?,?)", rows)
         counts[table] = len(rows)
+    counts["descuentos"] = registrar_descuentos(con)
     con.commit()
     return counts
+
+
+def registrar_descuentos(con, desde=None, hasta=None):
+    """Lo vendido a precio de lista que no se cobró (tarjeta de fidelidad, vecinos) queda como una fila de la hora -1
+    con monto negativo. Así toda suma de venta_hora es lo cobrado (igual a «Medios de pago» de FUDO) y las vistas
+    por hora, que filtran hora >= 0, siguen mostrando la venta de lista."""
+    q = ("SELECT h.fecha, h.b - m.b d FROM (SELECT fecha, SUM(bruto) b FROM venta_hora WHERE hora >= 0 GROUP BY fecha) h "
+         "JOIN (SELECT fecha, SUM(bruto) b FROM venta_medio_pago GROUP BY fecha) m ON m.fecha = h.fecha")
+    filas = [(f, d) for f, d in con.execute(q) if (desde is None or f >= desde) and (hasta is None or f <= hasta)]
+    con.execute("DELETE FROM venta_hora WHERE hora = -1")
+    con.executemany("INSERT INTO venta_hora VALUES (?, -1, ?, 0)", [(f, -d) for f, d in filas if d > 0])
+    return sum(1 for _, d in filas if d > 0)
 
 
 def import_fudo_productos(con, path):

@@ -29,7 +29,7 @@ def por_dia_semana(con, semanas=12):
     if not fin:
         return []
     dias = {}
-    for r in con.execute("SELECT fecha, SUM(bruto) b, SUM(tickets) t, COUNT(*) h FROM venta_hora "
+    for r in con.execute("SELECT fecha, SUM(bruto) b, SUM(tickets) t, SUM(hora >= 0) h FROM venta_hora "
                          "WHERE fecha BETWEEN ? AND ? GROUP BY fecha", (ini.isoformat(), fin.isoformat())):
         d = date.fromisoformat(r["fecha"]).weekday()
         dias.setdefault(d, []).append((r["b"], r["t"], r["h"]))
@@ -56,7 +56,7 @@ def mapa_horas(con, semanas=12):
     if not fin:
         return {"horas": [], "filas": []}
     abiertos, celdas = {}, {}
-    for r in con.execute("SELECT fecha, hora, bruto, tickets FROM venta_hora WHERE fecha BETWEEN ? AND ?",
+    for r in con.execute("SELECT fecha, hora, bruto, tickets FROM venta_hora WHERE fecha BETWEEN ? AND ? AND hora >= 0",
                          (ini.isoformat(), fin.isoformat())):
         d = date.fromisoformat(r["fecha"]).weekday()
         abiertos.setdefault(d, set()).add(r["fecha"])

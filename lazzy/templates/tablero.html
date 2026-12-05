@@ -13,7 +13,7 @@
 <span class="nota">Llevas {{mm.real|clp}} ({{mm.pct}}%){% if mm.rit %} con el {{mm.rit.avance}}% del mes. Al ritmo normal cierras en {{mm.rit.proy_venta|clp}}{% if mm.rit.proy_venta >= mm.meta %}: la cumples{% else %}: faltarían {{(mm.meta - mm.rit.proy_venta)|clp}}{% endif %}{% endif %}. <a href="/mes?periodo={{mm.per}}#metas">Ver metas</a></span></div>
 <div class="meta-barra grande"><span style="width:{{ [mm.pct, 100]|min }}%"></span>{% if mm.rit %}<i style="left:{{mm.rit.avance}}%" title="Parte del mes que pasó"></i>{% endif %}</div></div>{% endif %}
 <div class="tarjetas">
-<div class="tarjeta"><div class="t">Vendiste {{ tip('venta_neta') }}</div><div class="n">{{r.neto|clp}}</div><div class="d">{{ delta(var.neto) }} {{r.bruto|clp}} con IVA</div>{{sparks.neto}}</div>
+<div class="tarjeta"><div class="t">Vendiste {{ tip('venta_neta') }}</div><div class="n">{{r.neto|clp}}</div><div class="d">{{ delta(var.neto) }} {{r.bruto|clp}} con IVA{% if r.descuentos %}, después de {{r.descuentos|clp}} en descuentos{% endif %}</div>{{sparks.neto}}</div>
 <div class="tarjeta"><div class="t">Costo de lo vendido {{ tip('costo_vendido') }}</div><div class="n">{{r.costo_venta|clp}}</div><div class="d">{{ delta(var.costo_venta, true) }} {{ (100*r.costo_venta/r.neto)|pct(0) if r.neto }} de la venta</div>{{sparks.costo_venta}}</div>
 <div class="tarjeta"><div class="t">Margen bruto {{ tip('margen_periodo') }}</div><div class="n">{{r.margen|clp}}</div><div class="d">{{ delta(var.margen) }} {{r.margen_pct|pct(0)}} de la venta</div>{{sparks.margen}}</div>
 <div class="tarjeta"><div class="t">Sueldos y gastos {{ tip('sueldos_gastos') }}</div><div class="n">{{(r.sueldos+r.gastos)|clp}}</div><div class="d">sueldos {{r.sueldos|clp}}, local y tarjetas {{r.gastos|clp}}</div>{{sparks.sueldos_gastos}}</div>
@@ -31,7 +31,7 @@
 <div class="grafico"><canvas id="g-dias" role="img" aria-label="Ventas por día comparadas con el período anterior"></canvas></div></section>
 
 <section class="bloque dos">
-<div class="panel"><h2>Qué vendiste</h2><div class="dona"><div class="grafico chico"><canvas id="g-cat" role="img" aria-label="Ventas por categoría"></canvas><div class="centro"><b id="c-cat"></b><span>sin IVA</span></div></div><ul class="ley" id="l-cat"></ul></div></div>
+<div class="panel"><h2>Qué vendiste</h2><div class="dona"><div class="grafico chico"><canvas id="g-cat" role="img" aria-label="Ventas por categoría"></canvas><div class="centro"><b id="c-cat"></b><span>sin IVA</span></div></div><ul class="ley" id="l-cat"></ul></div>{% if r.descuentos %}<p class="nota">A precio de lista. Menos {{ (r.descuentos / 1.19)|round|int|clp }} en descuentos (tarjeta de fidelidad, vecinos), queda lo vendido: {{r.neto|clp}} sin IVA.</p>{% endif %}</div>
 <div class="panel"><h2>Cómo te pagaron</h2><div class="dona"><div class="grafico chico"><canvas id="g-med" role="img" aria-label="Ventas por medio de pago"></canvas><div class="centro"><b id="c-med"></b><span>con IVA</span></div></div><ul class="ley" id="l-med"></ul></div></div>
 </section>
 

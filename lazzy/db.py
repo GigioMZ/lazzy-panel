@@ -196,7 +196,13 @@ def _m12(con):
                 "(SELECT producto FROM venta_producto WHERE categoria LIKE '%andwich%')")
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12]
+def _m13(con):
+    """La venta pasa a ser lo cobrado: los descuentos de cada día (lista menos medios de pago) quedan como hora -1."""
+    from .importers.fudo_report import registrar_descuentos
+    registrar_descuentos(con)
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13]
 
 
 def migrar(con):

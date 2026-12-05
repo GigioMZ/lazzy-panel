@@ -1,8 +1,8 @@
 """Textos de ayuda del panel: cada término en lenguaje simple. clave -> (nombre, explicación)."""
 
 GLOSARIO = {
-    "venta_neta": ("Venta sin IVA", "Lo que vendiste en el mes, descontando el IVA. El IVA no es plata tuya: lo cobras y después se lo pagas al SII. Por eso todos los cálculos del panel usan la venta sin IVA."),
-    "venta_bruta": ("Venta con IVA", "El total que pagaron los clientes en caja, tal como sale en FUDO. Incluye el 19% de IVA."),
+    "venta_neta": ("Venta sin IVA", "Lo que vendiste y cobraste (ya restados los descuentos de la tarjeta de fidelidad y a vecinos), descontando el IVA. El IVA no es plata tuya: lo cobras y después se lo pagas al SII. Por eso todos los cálculos del panel usan la venta sin IVA."),
+    "venta_bruta": ("Venta con IVA", "El total que pagaron los clientes en caja, igual a «Medios de pago» de FUDO (después de descuentos). Incluye el 19% de IVA."),
     "ganancia": ("Ganancia del mes", "Lo que queda de la venta después de pagar insumos, sueldos y gastos del local. Todavía no descuenta el impuesto a la renta (se paga una vez al año) ni lo que retiren los socios."),
     "insumos": ('Costo de lo vendido', 'Lo que costaron los productos que vendiste: unidades vendidas por el costo de cada uno (su receta o lo que cobra el proveedor), más la merma medida con el stock. En una cafetería que compra la pastelería hecha, lo sano es hasta $350-$400 de cada $1.000 vendidos.'),
     "sueldos": ("Sueldos", "Sueldos más imposiciones y aportes del empleador. Se cargan en Gastos fijos."),

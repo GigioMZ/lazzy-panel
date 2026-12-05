@@ -175,3 +175,34 @@ def test_reimportar_borra_ventas_anuladas(tmp_path):
     import_fudo_report(con, xlsx([("2026-10-01", 9, 1000), ("2026-10-01", 10, 500), ("2026-10-02", 9, 700)]))
     import_fudo_report(con, xlsx([("2026-10-01", 9, 1000), ("2026-10-02", 9, 700)]))   # la venta de las 10 se anuló
     assert con.execute("SELECT COUNT(*), SUM(bruto) FROM venta_hora").fetchone()[:] == (2, 1700)
+
+
+def test_venta_es_lo_cobrado(tmp_path):
+    import openpyxl
+    from datetime import datetime
+    from lazzy.db import connect
+    from lazzy.importers.fudo_report import import_fudo_report
+    from lazzy import finance as F, tablero as TB
+    from datetime import date
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Evolución de ventas"
+    ws.append(["Fecha", "Día", "Hora", "Ventas", "Cantidad"])
+    ws.append([datetime(2026, 11, 3), datetime(2026, 11, 3), 10, 100000, 10])
+    ws.append([datetime(2026, 11, 3), datetime(2026, 11, 3), 11, 19000, 2])
+    m = wb.create_sheet("Medios de pago")
+    m.append(["Fecha", "Medio", "Ventas", "Cantidad"])
+    m.append([datetime(2026, 11, 3), "Tarj. Débito", 115000, 11])
+    m.append([datetime(2026, 11, 3), "Efectivo", 2000, 1])
+    o = wb.create_sheet("Origen de ventas")
+    o.append(["Fecha", "Origen", "Ventas", "Cantidad"])
+    o.append([datetime(2026, 11, 3), "Mostrador", 119000, 12])
+    ruta = tmp_path / "v.xlsx"
+    wb.save(ruta)
+    con = connect(":memory:")
+    import_fudo_report(con, ruta)
+    import_fudo_report(con, ruta)          # reimportar no duplica el descuento
+    assert F.ventas_mes(con, "2026-11", 0.19)["bruto"] == 117000           # lo cobrado = medios de pago
+    assert F.descuentos(con, "2026-11-01", "2026-11-30") == 2000
+    assert sum(r["bruto"] for r in F.ventas_por_hora(con, "2026-11")) == 119000     # por hora: precio de lista
+    assert sum(x["bruto"] for x in TB.medios(con, date(2026, 11, 3), date(2026, 11, 3))) == 117000

@@ -387,7 +387,13 @@ def comision_mes(con, periodo, cfg):
 def ventas_por_hora(con, periodo):
     return [dict(r) for r in con.execute(
         "SELECT hora, SUM(bruto) bruto, SUM(tickets) tickets FROM venta_hora "
-        "WHERE fecha >= ? AND fecha < ? GROUP BY hora ORDER BY hora", mes_rango(periodo))]
+        "WHERE fecha >= ? AND fecha < ? AND hora >= 0 GROUP BY hora ORDER BY hora", mes_rango(periodo))]
+
+
+def descuentos(con, a, b):
+    """Descuentos del período (con IVA): lo que se vendió a precio de lista y no se cobró."""
+    return -con.execute("SELECT COALESCE(SUM(bruto),0) FROM venta_hora WHERE hora = -1 AND fecha BETWEEN ? AND ?",
+                        (str(a), str(b))).fetchone()[0]
 
 
 def precio_carta(con, producto):

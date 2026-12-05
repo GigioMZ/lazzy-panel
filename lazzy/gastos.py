@@ -63,7 +63,7 @@ def analisis_turnos(con, desde=None, hasta=None, semanas=8):
     desde = desde or hasta - timedelta(days=7 * semanas - 1)
     ts = turnos(con)
     por_turno = {t["id"]: {"venta": 0.0, "tickets": 0.0, "dias": set()} for t in ts}
-    for r in con.execute("SELECT fecha, hora, bruto, tickets FROM venta_hora WHERE fecha BETWEEN ? AND ?",
+    for r in con.execute("SELECT fecha, hora, bruto, tickets FROM venta_hora WHERE fecha BETWEEN ? AND ? AND hora >= 0",
                          (desde.isoformat(), hasta.isoformat())):
         d = date.fromisoformat(r["fecha"]).weekday()
         for t in ts:
@@ -132,7 +132,7 @@ def horas_por_turno(con, dia=0, desde=None, hasta=None):
         return []
     hasta = (hasta or date.fromisoformat(fin)).isoformat()
     ini = (desde or date.fromisoformat(fin) - timedelta(days=55)).isoformat()
-    filas = con.execute("SELECT hora, SUM(bruto) b, COUNT(DISTINCT fecha) n FROM venta_hora WHERE fecha BETWEEN ? AND ? AND "
+    filas = con.execute("SELECT hora, SUM(bruto) b, COUNT(DISTINCT fecha) n FROM venta_hora WHERE fecha BETWEEN ? AND ? AND hora >= 0 AND "
                         "CAST(strftime('%w', fecha) AS INTEGER) = ? GROUP BY hora ORDER BY hora", (ini, hasta, (dia + 1) % 7)).fetchall()
     ts = [t for t in turnos(con) if t["dia"] == dia]
     out = []

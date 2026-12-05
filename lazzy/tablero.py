@@ -116,6 +116,7 @@ def resultado(con, cfg, d0, d1, cache=None, hoy=None):
                           % ",".join("'%s'" % k for k, g in F.CATEGORIAS.items() if g == "costo_venta"), (a, b)).fetchone()[0]
     pct = lambda x: round(100 * x / neto, 1) if neto else None
     return {"desde": d0, "hasta": d1, "bruto": v["b"], "neto": neto, "tickets": v["t"], "dias": v["d"],
+            "descuentos": F.descuentos(con, a, b),
             "ticket": round(v["b"] / v["t"]) if v["t"] else 0, "costo_venta": costo_venta,
             "costo_estimado": round(cv_est), "cobertura": round(100 * (1 - cv_est / (cv + cv_est)), 0) if cv + cv_est else 0,
             "margen": margen, "margen_pct": pct(margen), "sueldos": sueldos, "gastos": gastos, "comision": comision,
@@ -165,13 +166,15 @@ def por_categoria(con, cfg, d0, d1, top=5):
         rows = rows[:top] + [("Otros", sum(x[1] for x in rows[top:]))]
     # La venta total sale de un solo lado (Reporte de Ventas de FUDO). El reporte de Productos no trae los
     # adicionales que se cobran aparte (por ejemplo leche vegetal): esa diferencia se muestra para que todo sume igual.
-    gap = total_neto(con, cfg, d0, d1) - sum(x[1] for x in rows)
+    lista = round(con.execute("SELECT COALESCE(SUM(bruto),0) FROM venta_hora WHERE hora >= 0 AND fecha BETWEEN ? AND ?",
+                              (str(d0), str(d1))).fetchone()[0] / (1 + cfg["empresa"]["iva"]))
+    gap = lista - sum(x[1] for x in rows)      # categorías a precio de lista (antes de descuentos), como el reporte
     if gap > 0:
         rows.append((EXTRAS, gap))
     return [{"nombre": n, "neto": v} for n, v in rows]
 
 
-EXTRAS = "Adicionales sin producto"
+EXTRAS = "Leches vegetales y adicionales"
 SIN_MEDIO = "Sin medio de pago registrado"
 
 
