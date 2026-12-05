@@ -57,7 +57,11 @@ def anterior(d0, d1, modo="periodo"):
     """Período con que se compara: los n días anteriores, o el mismo período hace un año
     (52 semanas antes para rangos cortos, así calzan los días de la semana; mismas fechas para rangos largos)."""
     n = (d1 - d0).days + 1
+    mes_entero = d0.day == 1 and (d1 + timedelta(days=1)).day == 1 and d0.strftime("%Y-%m") == d1.strftime("%Y-%m")
     if modo != "anio":
+        if mes_entero:          # un mes se compara con el mes anterior completo
+            fin = d0 - timedelta(days=1)
+            return fin.replace(day=1), fin
         return d0 - timedelta(days=n), d0 - timedelta(days=1)
     if n <= 45:
         return d0 - timedelta(days=364), d1 - timedelta(days=364)

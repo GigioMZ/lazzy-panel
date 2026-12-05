@@ -80,3 +80,8 @@ def test_vistas_nuevas_y_producto_sin_nombre(tmp_path):
         assert c.get(u).status_code == 200, u
     t = c.get("/").text
     assert "¿Cuánto vendimos?" in t and "¿Cuánto ganamos?" in t and "gastaste" in t
+
+
+def test_un_mes_se_compara_con_el_mes_anterior_completo():
+    assert T.anterior(date(2026, 11, 1), date(2026, 11, 30)) == (date(2026, 10, 1), date(2026, 10, 31))
+    assert T.anterior(date(2026, 3, 1), date(2026, 3, 31)) == (date(2026, 2, 1), date(2026, 2, 28))
