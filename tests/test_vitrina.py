@@ -34,7 +34,8 @@ def test_texto_de_vitrina():
     assert VT.parsear(con, "quedan 2 cheesecake berries") is None       # eso es stock total, no vitrina
 
 
-def test_tandas_se_venden_en_orden_y_avisan_el_ultimo_dia():
+def test_tandas_se_venden_en_orden_y_avisan_el_ultimo_dia(monkeypatch):
+    monkeypatch.setattr(VT, "ACTIVA", True)
     con = _base()
     VT.registrar(con, "Cheesecake berries", 8, fecha=D.isoformat())
     # día 2: vendió 2 (real) el 10 y 2 el 11; el 12 se estima con su ritmo (2)

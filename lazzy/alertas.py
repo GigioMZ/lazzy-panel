@@ -122,6 +122,8 @@ def stock_bajo(con, hoy):
 def vitrina(con, hoy):
     """Lo que en vitrina llega a su último día hoy o mañana y, a su ritmo, todavía no se habría vendido."""
     from . import vitrina as VT
+    if not VT.ACTIVA:
+        return []
     cfg = F.load_cfg(con)
     lotes = [x for x in VT.por_vencer(con, hoy) if _nuevo(con, f"vitrina:{x['producto']}:{x['fecha']}:{x['dias']}")]
     if not lotes:

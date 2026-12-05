@@ -18,10 +18,11 @@ def rutina(con, hoy=None):
     pago = IVA.fecha_pago(ant)
     st = con.execute("SELECT MAX(fecha) FROM stock_conteo WHERE origen='archivo'").fetchone()[0]
     vt = con.execute("SELECT MAX(fecha) FROM vitrina").fetchone()[0]
-    return [
+    from .vitrina import ACTIVA
+    items = [
         {"quien": "javi", "corto": "Mandar las facturas al bot", "cuando": "Cada día", "que": "Mandar al bot cada factura apenas llega (PDF o foto) y las cuentas de luz y agua.",
          "ok": bool(bot and (hoy - date.fromisoformat(bot)).days <= 4), "estado": f"última por el bot: {bot}" if bot else "ninguna todavía"},
-        {"quien": "javi", "corto": "Anotar lo que sale a vitrina", "cuando": "Cada vez que saquen algo del congelador", "que": "Escribirle al bot lo que salió a vitrina: «saqué 8 cheesecake berries, 4 brownies». "
+        {"vitrina": True, "quien": "javi", "corto": "Anotar lo que sale a vitrina", "cuando": "Cada vez que saquen algo del congelador", "que": "Escribirle al bot lo que salió a vitrina: «saqué 8 cheesecake berries, 4 brownies». "
          "Con eso avisa el último día de cada tanda.", "ok": bool(vt and (hoy - date.fromisoformat(vt)).days <= 3),
          "estado": f"última anotada: {vt}" if vt else "nada anotado todavía", "url": "/stock"},
         {"quien": "javi", "corto": "Revisar el pedido sugerido", "cuando": "Antes de cada pedido", "que": "Pedir al bot /pedido (o mirar Stock): sale lo que hay que pedir a cada proveedor, listo para copiar.",
@@ -41,6 +42,7 @@ def rutina(con, hoy=None):
          "cuando": f"Hasta el {pago.day}/{pago.month}", "que": f"Pagar el F29 de {I.mes_largo(ant)} y mandarle el PDF al bot.",
          "ok": bool(f29), "estado": "recibido" if f29 else "falta el PDF", "url": "/impuestos"},
     ]
+    return [x for x in items if ACTIVA or not x.pop("vitrina", False)]
 
 
 def pendientes(con, hoy=None):

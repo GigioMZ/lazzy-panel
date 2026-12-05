@@ -9,6 +9,7 @@ from . import finance as F
 from . import stock as ST
 
 VIDA = 4        # días en vitrina si no se configuró otro
+ACTIVA = False  # en pausa hasta conectar la API de FUDO (ventas al día): sin pestaña, sin recordatorio ni avisos
 _SACA = r"^\s*(?:hoy\s+)?(?:saqu[eé]|sacamos|sac[oó]|saco|pas[eé]|pasamos|puse|pusimos)\s+(?:a (?:la )?vitrina:?\s+)?(.+)$"
 _CONTEO = r"^\s*(?:en (?:la )?)?vitrina:?\s+(?:quedan|queda|hay)\s+(.+)$"
 
