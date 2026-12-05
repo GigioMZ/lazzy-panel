@@ -108,3 +108,19 @@ def test_menu_por_secciones(tmp_path):
     assert 'class="item on" href="/mes"' in t and 'aria-current="page" class="on">IVA' in t
     assert 'class="item on" href="/productos"' in c.get("/receta?p=Latte").text
     assert "Recomendaciones" in c.get("/decisiones").text or "Qué pasa si" in c.get("/decisiones").text
+
+
+def test_cambiar_clave_con_sesion_abierta(tmp_path):
+    from lazzy.auth import check_password
+    c, con = client(tmp_path)
+    tok = login(c)
+    nombre = con.execute("SELECT nombre FROM usuario").fetchone()[0]
+    assert "Usuarios y claves" in c.get("/clave").text
+    c.post("/clave", data={"csrf": tok, "usuario": nombre, "clave": "corta", "repetir": "corta"})
+    assert "al menos 10" in c.get("/clave").text
+    c.post("/clave", data={"csrf": tok, "usuario": nombre, "clave": "una-clave-nueva", "repetir": "una-clave-nueva"})
+    assert check_password(con, nombre, "una-clave-nueva")
+    c.cookies.clear()
+    r = c.post("/clave", data={"usuario": nombre, "clave": "x" * 12, "repetir": "x" * 12}, follow_redirects=False)
+    assert r.status_code in (302, 303, 403) and "login" in r.headers.get("location", "/login")
+    assert check_password(con, nombre, "una-clave-nueva")      # sin sesión no se puede

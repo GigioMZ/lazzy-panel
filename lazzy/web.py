@@ -88,7 +88,7 @@ NAV = [("Inicio", [("/", "Tablero")]),
        ("Compras", [("/compras", "Facturas y proveedores"), ("/insumos", "Insumos y precios"), ("/costos-fijos", "Gastos fijos")]),
        ("Equipo", [("/turnos", "Turnos")]),
        ("Resultados", [("/mes", "Cierre del mes"), ("/resultados", "Mes a mes"), ("/impuestos", "IVA")]),
-       ("Configuración", [("/cargar", "Subir archivos"), ("/bot", "Bot de Telegram"), ("/ayuda", "Ayuda")])]
+       ("Configuración", [("/cargar", "Subir archivos"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios y claves"), ("/ayuda", "Ayuda")])]
 # páginas de detalle que viven dentro de una sub-pestaña
 DETALLE = {"/receta": "/productos", "/proveedor": "/compras"}
 
@@ -971,6 +971,35 @@ async def gasto_borrar(request: Request):
     con.execute("DELETE FROM gasto_manual WHERE id=?", (int(f["id"]),))
     con.commit()
     return RedirectResponse("/compras", 303)
+
+
+@app.get("/clave", response_class=HTMLResponse)
+def clave_page(request: Request):
+    user(request)
+    usuarios = [r[0] for r in db().execute("SELECT nombre FROM usuario ORDER BY nombre")]
+    return page(request, "clave.html", usuarios=usuarios, msg=request.session.pop("msg", None), error=request.session.pop("error", None))
+
+
+@app.post("/clave")
+async def clave_post(request: Request):
+    """Con la sesión abierta se puede poner una clave nueva (la propia o la de otro usuario del panel), sin la anterior."""
+    f = await form(request)
+    from .auth import set_password
+    con = db()
+    nombre = str(f.get("usuario", "")).strip().lower()
+    a, b = str(f.get("clave", "")), str(f.get("repetir", ""))
+    existe = con.execute("SELECT 1 FROM usuario WHERE nombre=?", (nombre,)).fetchone()
+    if not existe:
+        request.session["error"] = "Ese usuario no existe."
+    elif len(a) < 10:
+        request.session["error"] = "La clave debe tener al menos 10 caracteres."
+    elif a != b:
+        request.session["error"] = "Las dos claves no son iguales."
+    else:
+        set_password(con, nombre, a)
+        log.info("clave cambiada para %s por %s", nombre, request.session.get("user"))
+        request.session["msg"] = f"Listo: la clave de «{nombre}» quedó cambiada."
+    return RedirectResponse("/clave", 303)
 
 
 @app.get("/ayuda", response_class=HTMLResponse)

@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Usuarios y claves{% endblock %}{% block main %}
+<div class="cab"><h1>Usuarios y claves</h1></div>
+<p class="sub">Cambia la clave de cualquier usuario del panel sin saber la anterior; por eso solo se puede desde una sesión abierta. Guárdala en el gestor de claves del navegador cuando te lo ofrezca.</p>
+{% if msg %}<p class="aviso ok">{{msg}}</p>{% endif %}{% if error %}<p class="aviso">{{error}}</p>{% endif %}
+<form class="bloque" method="post" style="max-width:460px"><input type="hidden" name="csrf" value="{{csrf}}">
+<p><label>Usuario<br><select name="usuario">{% for u in usuarios %}<option {{'selected' if u == user}}>{{u}}</option>{% endfor %}</select></label></p>
+<p><label>Clave nueva (10 caracteres o más)<br><input type="password" name="clave" autocomplete="new-password" required minlength="10" style="width:100%"></label></p>
+<p><label>Repetir la clave nueva<br><input type="password" name="repetir" autocomplete="new-password" required minlength="10" style="width:100%"></label></p>
+<button class="btn">Guardar clave</button></form>
+{% endblock %}
