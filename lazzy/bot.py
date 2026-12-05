@@ -481,7 +481,8 @@ def texto_stock(con):
     t = [f"Stock esperado hoy (último conteo {ult[8:10]}/{ult[5:7]}, más llegadas, menos ventas cargadas):"]
     if bajos:
         t.append("\n⚠️ Bajo el mínimo:\n" + "\n".join(f"• {x['producto']}: {x['esperado']:g} (mínimo {x['minimo']:g})" for x in bajos))
-    t.append("\n" + "\n".join(f"• {x['producto']}: {x['esperado']:g}" for x in filas if not x["bajo"]))
+    t.append("\n" + "\n".join(f"• {x['producto']}: " + (f"0 (revisar: se vendieron {-x['esperado']:g} más de los contados)" if x['esperado'] < 0 else f"{x['esperado']:g}")
+                              for x in filas if not x["bajo"]))
     total = sum(x["valor"] or 0 for x in filas)
     t.append(f"\nValor al costo: {I.clp(total)} sin IVA.")
     uv = con.execute("SELECT MAX(fecha) FROM venta_producto").fetchone()[0]

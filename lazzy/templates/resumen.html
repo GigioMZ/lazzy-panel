@@ -35,7 +35,7 @@
 <ul class="pend">{% for x in pend %}<li><p>{{x.texto}}</p><a class="btn sec" href="{{x.url}}">{{x.accion}}</a></li>{% endfor %}</ul></section>{% endif %}
 
 <section class="bloque"><h2>Dónde ver los números</h2><ul class="det">
-<li><a href="/resultados?periodo={{per}}">Mes a mes</a>: estado de resultados, indicadores, venta mínima, compras contra costo y caja del mes.</li>
+<li><a href="/resultados?periodo={{per}}">Estado de resultados</a>: estado de resultados, indicadores, venta mínima, compras contra costo y caja del mes.</li>
 <li><a href="/impuestos">IVA</a>: cuánto IVA pagar y el F29.</li>
-<li><a href="/decisiones?v=tendencias">Ventas → Tendencias</a>: días y horas que más venden.</li>
+<li><a href="/ventas">Ventas → Por día y hora</a>: días y horas que más venden.</li>
 <li><a href="/productos">Productos</a>: qué producto deja más, y la ficha de cada uno con su rendimiento.</li></ul></section>{% endblock %}

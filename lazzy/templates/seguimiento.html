@@ -1,6 +1,6 @@
-{% extends "base.html" %}{% block title %}Cambios{% endblock %}{% block main %}
-<div class="cab"><h1>Cambios y su efecto</h1></div>
-<p class="sub">Cada cambio que hacen ustedes o sus proveedores queda aquí, con su efecto medido. Los cambios de precio y los productos nuevos se detectan solos al subir FUDO; las alzas de proveedores, con cada factura. {{tip('seguimiento')}} {{tip('antes_despues')}}</p>
+{% extends "base.html" %}{% block title %}Historial de cambios{% endblock %}{% block main %}
+<div class="cab"><h1>Historial de cambios</h1></div>
+<p class="sub">Cada cambio de precio, producto o proveedor, con su efecto en las ventas. Se detectan solos al subir FUDO y las facturas. {{tip('seguimiento')}} {{tip('antes_despues')}}</p>
 <nav class="filtros" aria-label="Filtrar por tipo"><a class="chip" href="/seguimiento" aria-pressed="{{'true' if not tipo and not producto else 'false'}}">Todo</a>
 {% for k, n in tipos.items() %}<a class="chip" href="/seguimiento?tipo={{k}}" aria-pressed="{{'true' if tipo == k else 'false'}}">{{n}} <b>{{conteo[k]}}</b></a>{% endfor %}
 {% if producto %}<a class="chip" href="/seguimiento" aria-pressed="true">{{producto}} ✕</a>{% endif %}</nav>
@@ -21,7 +21,7 @@
 {% if p and p.cambio_precio is not none and g.tipo != 'nuevo' %}<div><span class="t">Precio</span><span class="n">{{'+' if p.cambio_precio > 0}}{{p.cambio_precio|pct(0)}}</span></div>{% endif %}
 {% if p %}<div><span class="t">Se venden por día</span><span class="n">{% if g.tipo != 'nuevo' %}{{p.uds_antes|round(1)|string|replace('.',',')}} → {% endif %}{{p.uds_despues|round(1)|string|replace('.',',')}}</span>{% if p.cambio_uds is not none and g.tipo != 'nuevo' %}<span class="delta {{'sube' if p.cambio_uds >= 0 else 'baja'}}">{{'+' if p.cambio_uds > 0}}{{p.cambio_uds|pct(0)}}</span>{% endif %}</div>
 {% if not p.sin_costo %}<div><span class="t">{{'Deja al mes' if g.tipo == 'nuevo' else 'Cambio en lo que deja al mes'}} {{tip('efecto_mes')}}</span><span class="n">{{'+' if p.efecto_mes > 0 and g.tipo != 'nuevo'}}{{(p.contrib_despues * 26)|clp if g.tipo == 'nuevo' else p.efecto_mes|clp}}</span></div>{% endif %}
-{% if p.elasticidad is defined and p.elasticidad is not none and p.elasticidad <= 0 and g.tipo == 'precio' %}<div><span class="t">Sensibilidad {{tip('elasticidad')}}</span><span class="n">{{p.elasticidad|string|replace('.',',')}}</span></div>{% endif %}{% endif %}
+{% if p.elasticidad is defined and p.elasticidad is not none and p.elasticidad <= 0 and g.tipo == 'precio' %}<div><span class="t">Si el precio sube 10% {{tip('elasticidad')}}</span><span class="n">{{ '%.0f'|format(-p.elasticidad*10) }}% menos ventas</span></div>{% endif %}{% endif %}
 {% if m.local and m.local.cambio is not none %}<div><span class="t">Venta del local por día</span><span class="n">{% if m.local.cambio|abs < 0.5 %}Igual{% else %}{{'+' if m.local.cambio > 0}}{{m.local.cambio|pct(0)}}{% endif %}</span></div>{% endif %}
 </div>{% endif %}
 {% if g.semanas %}<div class="grafico seg-g"><canvas data-i="{{loop.index0}}" role="img" aria-label="Unidades por semana antes y después"></canvas></div>{% endif %}

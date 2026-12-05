@@ -37,7 +37,7 @@ def dias_bajos(con, hoy):
         if b < m * 0.75 and b < m - 1.3 * s and _nuevo(con, f"bajo:{f}"):
             out.append(f"📉 El {DIAS[d.weekday()]} {d.day}/{d.month} se vendió {I.clp(b)} con IVA, bastante bajo lo normal para un "
                        f"{DIAS[d.weekday()]} ({I.clp(m)} en promedio). ¿Pasó algo? Si fue puntual (lluvia, corte, feriado), "
-                       "anótalo en Productos → Cambios.")
+                       "anótalo en Productos → Historial de cambios.")
     return out
 
 
@@ -83,7 +83,7 @@ def metas(con, hoy):
     if p["tiene_compras"] and con.execute("SELECT 1 FROM compra WHERE periodo=? AND origen='sii'", (ant,)).fetchone():
         if m.get("costo_venta_pct") and p["pct"]["costo_venta"] > m["costo_venta_pct"] and _nuevo(con, f"cv:{ant}"):
             out.append(f"📊 En {I.mes_largo(ant)} el costo de venta fue {p['pct']['costo_venta']:.0f}% de la venta, sobre la meta de "
-                       f"{m['costo_venta_pct']:.0f}%. El detalle por categoría está en Mes a mes.")
+                       f"{m['costo_venta_pct']:.0f}%. El detalle está en Resultados → Estado de resultados.")
         if p["pct"]["prime_cost"] > 60 and _nuevo(con, f"prime:{ant}"):
             out.append(f"📊 En {I.mes_largo(ant)} insumos más sueldos fueron {p['pct']['prime_cost']:.0f}% de la venta (sano: bajo 60%).")
     cur = hoy.strftime("%Y-%m")

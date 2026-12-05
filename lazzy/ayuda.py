@@ -16,7 +16,7 @@ def rutina(con, hoy=None):
     f29 = con.execute("SELECT 1 FROM f29 WHERE periodo=?", (ant,)).fetchone()
     bot = con.execute("SELECT MAX(fecha_doc) FROM compra WHERE origen='bot'").fetchone()[0]
     pago = IVA.fecha_pago(ant)
-    st = con.execute("SELECT MAX(fecha) FROM stock_conteo").fetchone()[0]
+    st = con.execute("SELECT MAX(fecha) FROM stock_conteo WHERE origen='archivo'").fetchone()[0]
     vt = con.execute("SELECT MAX(fecha) FROM vitrina").fetchone()[0]
     return [
         {"quien": "javi", "corto": "Mandar las facturas al bot", "cuando": "Cada día", "que": "Mandar al bot cada factura apenas llega (PDF o foto) y las cuentas de luz y agua.",
@@ -29,10 +29,10 @@ def rutina(con, hoy=None):
         {"quien": "guille", "frec": "semanal", "corto": "Subir ventas y productos de FUDO", "cuando": "Lunes", "que": "Subir los dos reportes de FUDO (Ventas y Productos), desde el día 1 del mes hasta el domingo.",
          "ok": bool(uv and up and uv >= domingo.isoformat() and up >= domingo.isoformat()),
          "estado": f"cargado hasta el {uv}" if uv else "nada cargado", "url": "/cargar"},
-        {"quien": "guille", "frec": "mensual", "corto": "Subir el stock de FUDO", "cuando": "Con cada ajuste y al cierre del mes", "que": "Exportar el stock de FUDO y subirlo (o mandarlo al bot): cuando anoten merma, "
-         "después de contar la vitrina y el último día del mes.", "ok": bool(st and (hoy - date.fromisoformat(st)).days <= 10),
+        {"quien": "guille", "frec": "semanal", "corto": "Subir el stock de FUDO", "cuando": "Lunes y último día del mes", "que": "Exportar el stock de FUDO y subir el ZIP tal cual, "
+         "junto con los reportes de ventas y productos, y también el último día del mes.", "ok": bool(st and (hoy - date.fromisoformat(st)).days <= 8),
          "estado": f"último stock: {st}" if st else "todavía no hay stock cargado", "url": "/stock"},
-        {"quien": "todos", "corto": "Leer el resumen de la semana", "cuando": "Lunes", "que": "Leer el resumen del bot y mirar el Tablero y Productos → Cambios (5 minutos).", "ok": None, "url": "/"},
+        {"quien": "todos", "corto": "Leer el resumen de la semana", "cuando": "Lunes", "que": "Leer el resumen del bot y mirar Inicio y Productos → Historial de cambios (5 minutos).", "ok": None, "url": "/"},
         {"quien": "guille", "frec": "mensual", "corto": f"Subir compras del SII de {I.mes_largo(ant)}", "cuando": "Primeros días del mes", "que": f"Descargar del SII el registro de compras de {I.mes_largo(ant)} y subirlo.",
          "ok": bool(sii), "estado": "listo" if sii else "falta", "url": "/cargar"},
         {"quien": "guille", "corto": "Revisar el cierre del mes", "cuando": "Primeros días del mes", "que": "Revisar la lista de cierre del mes anterior y clasificar proveedores nuevos.",

@@ -1,13 +1,36 @@
-{% extends "base.html" %}{% from "_m.html" import rango_meses, th %}{% block title %}Productos{% endblock %}{% block main %}
-<div class="cab"><h1>Productos</h1>{{ rango_meses(ps, desde, hasta) }}</div>
-<p class="sub">Cuánto se vende y cuánto deja cada producto. Tienen costo cargado los productos que suman el {{r.cobertura_pct|pct(0)}} de tu venta. {{ tip('cobertura') }}</p>
-
-<div class="leyenda">{% for g in ['estrella','caballo','puzzle','perro'] %}<div><span class="gr {{g}}">{{g|grupo}}</span><p>{{ G['g_'~g][1] }}</p></div>{% endfor %}</div>
-
+{% extends "base.html" %}{% from "_m.html" import rango_meses, th, botones_periodo %}{% block title %}{{ "Combos" if vista == "combos" else "Márgenes" }}{% endblock %}{% block main %}
+{% if vista == "combos" %}<div class="cab"><h1>Combos</h1></div>
+<p class="sub">Los combos de la carta (productos con «+» en FUDO), últimas 4 semanas. {{tip('ofertas')}}</p>
+<section class="bloque" id="ofertas">
+{% if of.actuales %}<div class="tabla"><table><tr><th class="l">Combo</th><th>Precio</th><th>Por separado</th><th>Descuento</th><th>Por semana</th><th>Tendencia</th><th>Deja c/u</th><th>Margen</th><th>Deja al mes</th></tr>
+{% for o in of.actuales %}<tr><td class="l w">{{o.producto}}<br><span class="nota">{{o.partes|join(' + ')}}</span></td><td>{{o.precio|clp}}</td><td>{{o.separado|clp if o.separado}}</td><td>{{(o.descuento|string ~ '%') if o.descuento is not none else '—'}}</td>
+<td>{{o.uds_semana|string|replace('.',',')}}</td><td>{% if o.tendencia is not none %}<span class="delta {{'sube' if o.tendencia >= 0 else 'baja'}}">{{'+' if o.tendencia > 0}}{{o.tendencia}}%</span>{% endif %}</td>
+<td>{{o.deja|clp if o.deja is defined else '—'}}</td><td>{% if o.margen is defined %}{{o.margen}}% <span class="nota">({{o.margen_sep}}% por separado)</span>{% else %}<span class="nota">falta costo</span>{% endif %}</td><td>{{o.deja_mes|clp if o.deja_mes is defined else '—'}}</td></tr>{% endfor %}</table></div>
+{% for o in of.actuales if o.margen is defined and o.margen_sep - o.margen >= 10 %}<p class="nota">{{o.producto}} deja {{o.margen}}% contra {{o.margen_sep}}% si se compran por separado: el descuento de {{o.descuento}}% conviene solo si trae ventas que no habría sin el combo. Mira su efecto en el <a href="/seguimiento?producto={{o.producto|urlencode}}">Historial de cambios</a>.</p>{% endfor %}
+{% else %}<p class="sub">No hay combos en la carta (productos con «+» en el nombre en FUDO).</p>{% endif %}
+<p class="nota">Ideas de combos nuevos en <a href="/ventas?v=ideas">Ventas → Ideas para vender más</a>.</p>
+</section>
+{% else %}<div class="cab"><h1>Márgenes</h1>{{ rango_meses(ps, desde, hasta) }}</div>
+{{ botones_periodo(atajos, desde, hasta) }}
+<p class="sub">Cuánto deja cada producto, sin IVA. Tienen costo los productos que suman el {{r.cobertura_pct|pct(0)}} de la venta. {{ tip('cobertura') }}</p>
+<p class="nota leyenda-c">{% for g in ['estrella','caballo','puzzle','perro'] %}<span class="gr {{g}}">{{g|grupo}}</span> {{ {'estrella':'se vende mucho y deja bastante','caballo':'se vende mucho, deja poco','puzzle':'deja bastante, se vende poco','perro':'se vende poco y deja poco'}[g] }}{{ '. ' if not loop.last else '.' }} {% endfor %}{{ tip('g_caballo') }}</p>
+<section class="bloque">
+<div class="filtros" role="group" aria-label="Filtrar productos">
+<button class="chip" data-g="" aria-pressed="true">Todos <b>{{r.productos|length}}</b></button>
+{% for g in ['estrella','caballo','puzzle','perro'] %}<button class="chip" data-g="{{g}}" aria-pressed="false">{{g|grupo}} <b>{{conteo[g]}}</b></button>{% endfor %}
+<button class="chip" data-g="sin" aria-pressed="false">Falta el costo <b>{{conteo.sin}}</b></button>
+<input id="busca" type="search" placeholder="Buscar producto" aria-label="Buscar producto"></div>
+<div class="tabla"><table id="tp"><tr><th>Producto</th><th>Vendidos</th>{{ th('Precio carta','precio_carta') }}{{ th('Te cuesta','costo_unidad') }}{{ th('Te deja','deja_unidad') }}{{ th('Margen','margen') }}{{ th('Ganancia total','aporte') }}{{ th('Grupo','grupo','l') }}</tr>
+{% for d in r.productos %}<tr data-g="{{d.clase or 'sin'}}" data-n="{{d.producto|lower}}" class="{{'falta' if d.costo is none}}"><td><a href="/receta?p={{d.producto|urlencode}}">{{d.producto}}</a>{% if d.producto in segs %} <a class="icono-hist" href="/seguimiento?producto={{d.producto|urlencode}}" title="Tuvo cambios de precio: ver su efecto" aria-label="Historial de cambios de {{d.producto}}">↺</a>{% endif %}</td><td>{{d.cantidad|num}}</td><td>{{d.precio_bruto|clp}}</td>
+<td>{% if d.fuente=="receta" %}{{d.costo|clp}} <a href="/receta?p={{d.producto|urlencode}}" title="El costo sale de la receta">receta</a>{% else %}
+<form class="fila junto" method="post" action="/productos/costo" style="justify-content:flex-end"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="producto" value="{{d.producto}}"><input type="hidden" name="volver" value="{{request.url.path}}?{{request.url.query}}">
+<input class="n chico" name="costo" value="{{d.costo or ''}}" placeholder="sin IVA" inputmode="numeric" aria-label="Costo sin IVA de {{d.producto}}"><button class="btn sec mini">Guardar</button></form>{% endif %}</td>
+<td>{{d.margen_unit|clp}}</td><td class="{{'malo' if d.margen_pct is not none and d.margen_pct<30}}">{{d.margen_pct|pct(0)}}</td><td>{{d.contribucion|clp}}</td>
+<td class="l">{% if d.clase %}<span class="gr {{d.clase}}">{{d.clase|grupo}}</span>{% else %}<span class="gr">Falta el costo</span>{% endif %}</td></tr>{% endfor %}</table></div>
+<p class="nota">En «Te cuesta» puedes escribir el costo y guardarlo: si el producto se compra hecho (pastelería, jugos), anota lo que te cobra el proveedor por unidad, sin IVA. Si se prepara en el local, haz clic en su nombre y arma su receta. Los precios de venta se toman de FUDO.</p></section>
 {% if r.umbral %}<section class="bloque"><h2>Cuánto se vende y cuánto deja cada uno</h2>
-<p class="sub">Cada punto es un producto. Más a la derecha: se vende más. Más arriba: deja más plata por unidad. Pasa el mouse o toca un punto para ver cuál es.</p>
+<p class="sub">Más a la derecha, se vende más; más arriba, deja más por unidad.</p>
 <div class="grafico alto"><canvas id="cp" role="img" aria-label="Productos según unidades vendidas y plata que dejan por unidad"></canvas></div></section>{% endif %}
-
 <section class="dos bloque editar-p">
 <form class="panel" action="/receta" method="get"><h2>Editar un producto</h2><p class="sub">Precio, costo y receta de cualquier producto de FUDO.</p>
 <span class="fila"><input name="p" list="lista-p" placeholder="Escribe el nombre" aria-label="Producto" required><button class="btn">Abrir</button></span>
@@ -20,35 +43,8 @@
 <datalist id="lista-c">{% for c in cats_fudo %}<option value="{{c}}">{% endfor %}</datalist><button class="btn">Crear y armar receta</button></form>
 </section>
 {% if nuevos %}<p class="nota">Creados en el panel, todavía no en FUDO: {% for n in nuevos %}<a href="/receta?p={{n.producto|urlencode}}">{{n.producto}}</a>{{', ' if not loop.last}}{% endfor %}.</p>{% endif %}
-
-<section class="bloque" id="ofertas"><h2>Ofertas {{tip('ofertas')}}</h2>
-{% if of.actuales %}<p class="sub">Los combos que venden hoy, últimas 4 semanas.</p><div class="tabla"><table><tr><th class="l">Combo</th><th>Precio</th><th>Por separado</th><th>Descuento</th><th>Por semana</th><th>Tendencia</th><th>Deja c/u</th><th>Margen</th><th>Deja al mes</th></tr>
-{% for o in of.actuales %}<tr><td class="l w">{{o.producto}}<br><span class="nota">{{o.partes|join(' + ')}}</span></td><td>{{o.precio|clp}}</td><td>{{o.separado|clp if o.separado}}</td><td>{{(o.descuento|string ~ '%') if o.descuento is not none else '—'}}</td>
-<td>{{o.uds_semana|string|replace('.',',')}}</td><td>{% if o.tendencia is not none %}<span class="delta {{'sube' if o.tendencia >= 0 else 'baja'}}">{{'+' if o.tendencia > 0}}{{o.tendencia}}%</span>{% endif %}</td>
-<td>{{o.deja|clp if o.deja is defined else '—'}}</td><td>{% if o.margen is defined %}{{o.margen}}% <span class="nota">({{o.margen_sep}}% por separado)</span>{% else %}<span class="nota">falta costo</span>{% endif %}</td><td>{{o.deja_mes|clp if o.deja_mes is defined else '—'}}</td></tr>{% endfor %}</table></div>
-{% for o in of.actuales if o.margen is defined and o.margen_sep - o.margen >= 10 %}<p class="nota">{{o.producto}} deja {{o.margen}}% contra {{o.margen_sep}}% si se compran por separado: el descuento de {{o.descuento}}% conviene solo si trae ventas que no habría sin el combo. Mira su efecto en <a href="/seguimiento?producto={{o.producto|urlencode}}">Cambios</a>.</p>{% endfor %}
-{% else %}<p class="sub">No hay combos en la carta (productos con «+» en el nombre en FUDO).</p>{% endif %}
-{% if of.sugeridas %}<h3 class="h3">Combos para probar</h3><div class="ofertas">{% for o in of.sugeridas %}<article class="oferta"><h4>{{o.nombre}}</h4>
-<p class="o-precio"><b>{{o.precio|clp}}</b> <s>{{o.separado|clp}}</s> <span class="nota">{{o.descuento}}% menos</span></p>
-<p>{{o.porque}}</p><dl><div><dt>Deja por combo</dt><dd>{{o.deja|clp}} ({{o.margen}}%)</dd></div><div><dt>Cuándo</dt><dd>{{o.cuando}}</dd></div></dl></article>{% endfor %}</div>
-<p class="nota">Para probar uno, créenlo en FUDO con «+» en el nombre (por ejemplo «{{of.sugeridas[0].nombre}}»). Al subir el reporte de productos, el panel lo detecta solo y mide su efecto en Cambios, incluyendo si le quita ventas a lo demás.</p>{% endif %}
-</section>
-
-<section class="bloque"><h2>Todos los productos</h2>
-<div class="filtros" role="group" aria-label="Filtrar productos">
-<button class="chip" data-g="" aria-pressed="true">Todos <b>{{r.productos|length}}</b></button>
-{% for g in ['estrella','caballo','puzzle','perro'] %}<button class="chip" data-g="{{g}}" aria-pressed="false">{{g|grupo}} <b>{{conteo[g]}}</b></button>{% endfor %}
-<button class="chip" data-g="sin" aria-pressed="false">Falta el costo <b>{{conteo.sin}}</b></button>
-<input id="busca" type="search" placeholder="Buscar producto" aria-label="Buscar producto"></div>
-<div class="tabla"><table id="tp"><tr><th>Producto</th><th>Vendidos</th>{{ th('Precio carta','precio_carta') }}{{ th('Te cuesta','costo_unidad') }}{{ th('Te deja','deja_unidad') }}{{ th('Margen','margen') }}{{ th('Ganancia total','aporte') }}{{ th('Grupo','grupo','l') }}</tr>
-{% for d in r.productos %}<tr data-g="{{d.clase or 'sin'}}" data-n="{{d.producto|lower}}" class="{{'falta' if d.costo is none}}"><td><a href="/receta?p={{d.producto|urlencode}}">{{d.producto}}</a>{% if d.producto in segs %} <a class="chip mini-chip" href="/seguimiento?producto={{d.producto|urlencode}}" title="Ver sus cambios de precio y efecto">seguimiento</a>{% endif %}</td><td>{{d.cantidad|num}}</td><td>{{d.precio_bruto|clp}}</td>
-<td>{% if d.fuente=="receta" %}{{d.costo|clp}} <a href="/receta?p={{d.producto|urlencode}}" title="El costo sale de la receta">receta</a>{% else %}
-<form class="fila junto" method="post" action="/productos/costo" style="justify-content:flex-end"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="producto" value="{{d.producto}}"><input type="hidden" name="volver" value="{{request.url.path}}?{{request.url.query}}">
-<input class="n chico" name="costo" value="{{d.costo or ''}}" placeholder="sin IVA" inputmode="numeric" aria-label="Costo sin IVA de {{d.producto}}"><button class="btn sec mini">Guardar</button></form>{% endif %}</td>
-<td>{{d.margen_unit|clp}}</td><td class="{{'malo' if d.margen_pct is not none and d.margen_pct<30}}">{{d.margen_pct|pct(0)}}</td><td>{{d.contribucion|clp}}</td>
-<td class="l">{% if d.clase %}<span class="gr {{d.clase}}">{{d.clase|grupo}}</span>{% else %}<span class="gr">Falta el costo</span>{% endif %}</td></tr>{% endfor %}</table></div>
-<p class="nota">En «Te cuesta» puedes escribir el costo y guardarlo: si el producto se compra hecho (pastelería, jugos), anota lo que te cobra el proveedor por unidad, sin IVA. Si se prepara en el local, haz clic en su nombre y arma su receta. Los precios de venta se toman de FUDO.</p></section>{% endblock %}
-{% block js %}<script src="/static/chart.umd.js"></script><script>
+{% endif %}{% endblock %}
+{% block js %}{% if vista != "combos" %}<script src="/static/chart.umd.js"></script><script>
 // filtros de la tabla
 (function(){var g={{grupo|tojson}},q='';var chips=document.querySelectorAll('.chip'),filas=document.querySelectorAll('#tp tr[data-g]');
 function aplicar(){chips.forEach(c=>c.setAttribute('aria-pressed',c.dataset.g===g));filas.forEach(f=>{f.hidden=!((!g||f.dataset.g===g)&&(!q||f.dataset.n.includes(q)))});}
@@ -71,4 +67,4 @@ var cuadrantes={id:'cuadrantes',beforeDatasetsDraw(ch){var c=ch.ctx,a=ch.chartAr
 new Chart(document.getElementById('cp'),{type:'scatter',data:{datasets:[{label:'Productos',data:D.puntos,backgroundColor:LZ.azul,borderColor:LZ.papel,borderWidth:2,pointRadius:6,pointHoverRadius:9}]},
  options:{plugins:{legend:{display:false},tooltip:{callbacks:{title:t=>t[0].raw.n,label:c=>['Vendidos: '+Math.round(c.raw.x).toLocaleString('es-CL'),'Te deja por unidad: '+LZ.clp(c.raw.y),'Ganancia total: '+LZ.clp(c.raw.c)]}}},
  scales:{x:{title:{display:true,text:'Unidades vendidas en el período'},beginAtZero:true},y:{title:{display:true,text:'Te deja por unidad (sin IVA)'},beginAtZero:true,ticks:{callback:v=>LZ.clp(v)}}}},plugins:[cuadrantes]});})();
-</script>{% endblock %}
+</script>{% endif %}{% endblock %}

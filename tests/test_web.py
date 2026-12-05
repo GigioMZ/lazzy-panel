@@ -100,14 +100,19 @@ def test_carga_archivo(tmp_path):
 def test_menu_por_secciones(tmp_path):
     c, con = client(tmp_path)
     login(c)
-    t = c.get("/decisiones?v=tendencias").text
-    assert 'class="item on" href="/decisiones"' in t and 'aria-current="page" class="on">Tendencias' in t
+    t = c.get("/ventas").text
+    assert 'class="item on" href="/ventas"' in t and 'aria-current="page" class="on">Por día y hora' in t
     for nombre in ("Inicio", "Ventas", "Productos", "Stock", "Compras", "Equipo", "Resultados", "Configuración"):
         assert f">{nombre}</a>" in t
     t = c.get("/impuestos").text
-    assert 'class="item on" href="/mes"' in t and 'aria-current="page" class="on">IVA' in t
+    assert 'class="item on" href="/resultados"' in t and 'aria-current="page" class="on">IVA y F29' in t
     assert 'class="item on" href="/productos"' in c.get("/receta?p=Latte").text
-    assert "Recomendaciones" in c.get("/decisiones").text or "Qué pasa si" in c.get("/decisiones").text
+    assert 'class="on">Precios a revisar' in c.get("/productos?v=precios").text
+    assert 'class="on">Combos' in c.get("/productos?v=combos").text
+    assert 'class="on">Simulador' in c.get("/simulador").text
+    assert 'class="on">Ideas para vender más' in c.get("/ventas?v=ideas").text
+    r = c.get("/decisiones?v=tendencias", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/ventas"
 
 
 def test_cambiar_clave_con_sesion_abierta(tmp_path):
@@ -115,7 +120,7 @@ def test_cambiar_clave_con_sesion_abierta(tmp_path):
     c, con = client(tmp_path)
     tok = login(c)
     nombre = con.execute("SELECT nombre FROM usuario").fetchone()[0]
-    assert "Usuarios y claves" in c.get("/clave").text
+    assert "<h1>Usuarios</h1>" in c.get("/clave").text
     c.post("/clave", data={"csrf": tok, "usuario": nombre, "clave": "corta", "repetir": "corta"})
     assert "al menos 10" in c.get("/clave").text
     c.post("/clave", data={"csrf": tok, "usuario": nombre, "clave": "una-clave-nueva", "repetir": "una-clave-nueva"})

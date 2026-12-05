@@ -1,0 +1,82 @@
+"""Arreglos de diciembre: una sola ganancia, stock en ZIP, qué subir y cada cuánto, F29 por vencer, menú nuevo."""
+import io
+import zipfile
+from datetime import date
+
+import openpyxl
+
+from lazzy import finance as F
+from lazzy import iva as IVA
+from lazzy import tablero as T
+from lazzy.db import connect
+from test_web import client, login
+
+
+def test_mes_cerrado_da_la_misma_ganancia_que_el_estado_de_resultados():
+    con = connect(":memory:")
+    for d in ("2026-11-02", "2026-11-03", "2026-11-20"):
+        con.execute("INSERT INTO venta_hora VALUES (?,10,119000,10)", (d,))
+        con.execute("INSERT INTO venta_medio_pago VALUES (?,'Tarj. Débito',119000,10)", (d,))
+        con.execute("INSERT INTO venta_producto VALUES (?,'Café','Latte',20,119000)", (d,))
+    con.execute("INSERT INTO producto_costo VALUES ('Latte',1500,'f',NULL)")
+    con.execute("INSERT INTO costo_fijo(nombre,categoria,monto,desde) VALUES ('s','remuneraciones',300000,'2026-01')")
+    con.commit()
+    cfg = F.load_cfg(con)
+    r = T.resultado(con, cfg, date(2026, 11, 1), date(2026, 11, 30), hoy="2026-12")
+    p = F.pnl_mes(con, "2026-11", cfg)
+    assert r["mes_cerrado"] and r["ganancia"] == p["resultado_operacional"] and r["costo_venta"] == p["costo_venta"]
+    assert r["gasto_total"] == r["neto"] - r["ganancia"]
+    # una semana suelta es estimada
+    assert not T.resultado(con, cfg, date(2026, 11, 2), date(2026, 11, 8), hoy="2026-12")["mes_cerrado"]
+
+
+def test_f29_por_vencer_a_comienzos_de_mes():
+    con = connect(":memory:")
+    con.execute("INSERT INTO venta_hora VALUES ('2026-11-10',10,1190000,10)")
+    con.commit()
+    ap = IVA.apartar(con, F.load_cfg(con), date(2026, 12, 5))
+    assert ap["vencer"]["periodo"] == "2026-11" and ap["vencer"]["pago"] == date(2026, 12, 21) and ap["vencer"]["monto"] > 0
+    assert IVA.apartar(con, F.load_cfg(con), date(2026, 12, 22))["vencer"] is None
+
+
+def _stock_zip():
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Productos"
+    ws.append(["Nombre", "Stock", "Stock Mínimo"])
+    ws.append(["Brownies", 16, 4])
+    ws.append(["Carrot Cake", 22, 4])
+    x = io.BytesIO()
+    wb.save(x)
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        f.writestr("stock.xlsx", x.getvalue())
+    return z.getvalue()
+
+
+def test_stock_de_fudo_en_zip_pasa_a_la_vista_previa(tmp_path):
+    c, con = client(tmp_path)
+    tok = login(c)
+    r = c.post("/cargar", data={"csrf": tok}, files={"archivos": ("stock.zip", _stock_zip(), "application/zip")})
+    assert r.status_code == 303
+    t = c.get("/cargar").text
+    assert "Stock de 2 productos" in t and "Facturas leídas" not in t
+    tokp = __import__("re").search(r'name="token" value="(\w+)"', t).group(1)
+    c.post("/cargar/confirmar", data={"csrf": tok, "token": tokp, "accion": "guardar"})
+    assert con.execute("SELECT COUNT(*) FROM stock_conteo WHERE origen='archivo'").fetchone()[0] == 2
+    t = c.get("/cargar").text
+    assert "Qué subir y cada cuánto" in t and "Stock de FUDO" in t and "Cada lunes" in t
+
+
+def test_vistas_nuevas_y_producto_sin_nombre(tmp_path):
+    c, con = client(tmp_path)
+    login(c)
+    con.execute("INSERT INTO venta_producto VALUES ('2026-10-01','Otros','-',2,1000)")
+    con.commit()
+    from lazzy.db import _m14
+    _m14(con)
+    assert not con.execute("SELECT 1 FROM venta_producto WHERE producto='-'").fetchone()
+    for u in ("/ventas", "/ventas?v=ideas", "/productos?v=precios", "/productos?v=combos", "/simulador", "/?p=m2026-10", "/?p=mes_pasado", "/turnos?p=m2026-10"):
+        assert c.get(u).status_code == 200, u
+    t = c.get("/").text
+    assert "¿Cuánto vendimos?" in t and "¿Cuánto ganamos?" in t and "gastaste" in t

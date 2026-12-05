@@ -1,5 +1,5 @@
-{% extends "base.html" %}{% from "_m.html" import th %}{% block title %}Insumos y precios{% endblock %}{% block main %}
-<div class="cab"><h1>Insumos y precios</h1></div>
+{% extends "base.html" %}{% from "_m.html" import th %}{% block title %}Insumos{% endblock %}{% block main %}
+<div class="cab"><h1>Insumos</h1></div>
 <p class="sub">Lo que pagas por cada cosa que usas en las recetas, sin IVA, ordenado por cuánto gastas al mes. Si el insumo está vinculado a un producto de factura (en la ficha del proveedor), su precio se actualiza solo con cada factura; si no, cámbialo aquí. En ambos casos se recalcula el costo de todos los productos que lo llevan.</p>
 <div class="tabla bloque ins-t"><table><tr><th>Insumo</th>{{ th('Formato de compra','formato_compra','l') }}<th>Precio sin IVA</th><th>Por unidad</th><th>Recetas</th><th>Gasto al mes {{tip('gasto_insumo')}}</th><th>Si sube 10%</th><th class="l">Cambió</th><th></th></tr>
 {% for i in rows %}<tr><form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{i.id}}">

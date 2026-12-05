@@ -57,7 +57,14 @@ def apartar(con, cfg, hoy=None):
         debito, credito, ppm = iv["debito"], iv["credito"], iv["ppm"]
     pago = fecha_pago(per)
     semanas = max(1, round(((pago - hoy).days) / 7))
-    return {"periodo": per, "acumulado": iv["f29_estimado"], "debito_hoy": iv["debito"], "cierre": cierre, "debito": debito, "credito": credito, "ppm": ppm,
+    # a comienzos de mes lo urgente es el F29 del mes anterior, que vence el 20 (o el lunes siguiente)
+    ant = (hoy.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    pago_ant, vencer = fecha_pago(ant), None
+    if hoy <= pago_ant and not con.execute("SELECT 1 FROM f29 WHERE periodo=?", (ant,)).fetchone():
+        ia = F.iva_mes(con, ant, cfg)
+        vencer = {"periodo": ant, "monto": ia["f29_estimado"], "pago": pago_ant, "dias": (pago_ant - hoy).days,
+                  "sin_sii": not con.execute("SELECT 1 FROM compra WHERE periodo=? AND origen='sii'", (ant,)).fetchone()}
+    return {"vencer": vencer, "periodo": per, "acumulado": iv["f29_estimado"], "debito_hoy": iv["debito"], "cierre": cierre, "debito": debito, "credito": credito, "ppm": ppm,
             "pago": pago, "dias": (pago - hoy).days, "por_semana": round(cierre / semanas / 1000) * 1000, "semanas": semanas,
             "tasa": tasa}
 

@@ -1,9 +1,9 @@
-{% extends "base.html" %}{% block title %}Stock{% endblock %}{% block main %}
-<div class="cab"><h1>{{ {"vitrina": "Vitrina", "pedidos": "Pedidos"}.get(v, "Stock") }}</h1></div>
+{% extends "base.html" %}{% block title %}{{ {"vitrina": "Vitrina", "pedidos": "Pedidos"}.get(v, "Inventario") }}{% endblock %}{% block main %}
+<div class="cab"><h1>{{ {"vitrina": "Vitrina", "pedidos": "Pedidos"}.get(v, "Inventario") }}</h1></div>
 {% if v == "vitrina" %}<p class="sub">Lo que salió del congelador y hasta cuándo dura. Se anota por el bot: «saqué 8 cheesecake berries, 4 brownies».</p>
 {% elif v == "pedidos" %}<p class="sub">Qué pedirle a cada proveedor para llegar al próximo pedido con stock, respetando su pedido mínimo. En el bot: /pedido.</p>
-{% else %}<p class="sub">Lo que debería haber hoy de cada producto que compran hecho: el último stock que subieron desde FUDO, más lo que llegó en facturas, menos lo vendido. {{tip('stock')}}</p>{% endif %}
-{% if not filas %}<p class="aviso">Todavía no hay stock cargado. En FUDO exporta el stock a Excel y súbelo en <a href="/cargar">Subir archivos</a> o mándalo al bot. Desde ahí el panel lleva la cuenta solo.</p>
+{% else %}<p class="sub">Lo que debería haber hoy: último stock de FUDO, más lo que llegó, menos lo vendido. {{tip('stock')}}</p>{% endif %}
+{% if not filas %}<p class="aviso">Todavía no hay stock cargado. Exporta el stock en FUDO y sube el ZIP en <a href="/cargar">Subir archivos</a>. Desde ahí el panel lleva la cuenta solo.</p>
 {% else %}
 {% if msg %}<p class="aviso ok">{{msg}}</p>{% endif %}
 {% if v == "vitrina" %}
@@ -12,10 +12,10 @@
 {% for x in vitrina %}<tr class="{{'falta' if x.dias <= 0}}"><td class="l">{{x.producto}}</td><td>{{x.sacados|round|int}}</td><td>{{x.fecha[8:10]}}-{{x.fecha[5:7]}}</td><td>{{'~' if x.estimado}}{{x.quedan|round|int}}</td>
 <td class="l">{{x.ultimo_dia[8:10]}}-{{x.ultimo_dia[5:7]}}{% if x.dias == 0 %} <span class="delta baja">hoy</span>{% elif x.dias == 1 %} <span class="delta baja">mañana</span>{% endif %}</td></tr>{% endfor %}</table></div>
 <p class="nota">~ estimado: las ventas que todavía no se suben desde FUDO se calculan con el ritmo normal de cada producto.</p>
-{% else %}<p class="sub">Cuando saquen algo del congelador, escríbanle al bot «saqué 8 cheesecake berries, 4 brownies». Lo congelado no vence: los días se cuentan desde que sale a vitrina.</p>{% endif %}</section>
+{% else %}<p class="sub">Todavía no hay nada anotado.</p>{% endif %}</section>
 <form class="bloque" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="ajustes"><input type="hidden" name="v" value="{{v}}">
 <h2>Cuánto dura cada producto en vitrina</h2>
-<p class="sub">Días desde que sale del congelador hasta que hay que botarlo. Si no se completa, 4. El último día el bot avisa lo que quedaría.</p>
+<p class="sub">Desde que sale del congelador. Vacío = 4 días.</p>
 <div class="tabla" style="max-width:520px"><table><tr><th class="l">Producto</th><th>Días en vitrina</th></tr>
 {% for a in ajuste %}<tr><td class="l">{{a.producto}}</td><td><input class="n" name="vida:{{a.producto}}" value="{{a.vida}}" inputmode="numeric" style="width:64px" aria-label="Días en vitrina de {{a.producto}}"></td></tr>{% endfor %}</table></div>
 <p style="margin-top:14px"><button class="btn">Guardar</button></p></form>
@@ -26,14 +26,13 @@
 <div class="tabla"><table><tr><th class="l">Producto</th><th>Vende al día</th><th>Hay hoy</th><th>Objetivo</th><th>Pedir</th></tr>
 {% for i in g['items'] %}<tr><td class="l">{{i.producto}}{% if g.rut and not i.seguro %} <span class="nota">proveedor probable</span>{% endif %}</td><td>{{i.ritmo|string|replace('.', ',')}}</td><td>~{{i.hoy|round|int}}</td><td>{{i.objetivo|round|int}}{% if i.fijo %} <span class="nota">fijo</span>{% endif %}</td>
 <td><b>{{i.pedir}}</b>{% if i.packs %} <span class="nota">{{i.packs}} × {{i.divisor|round|int}}</span>{% endif %}</td></tr>{% endfor %}</table></div>
-{% if g.total and g.rut and g.minimo %}<p class="sub">Total aprox. <b>{{g.valor|clp}}</b> con IVA (mínimo {{g.minimo|clp}}).
-{% if g.agregado %} Para llegar al mínimo se adelantó {% for p, q in g.agregado.items() %}+{{q|round|int}} {{p}}{{', ' if not loop.last}}{% endfor %}, lo que se acaba antes.{% endif %}
-{% if g.no_alcanza %} <span class="delta baja">Ni adelantando 3 pedidos llega al mínimo: conviene juntarlo con el próximo.</span>{% endif %}</p>{% endif %}
-{% if g.total %}<details><summary>Mensaje para el proveedor</summary><pre style="white-space:pre-wrap">{{mensaje_pedido(g)}}</pre></details>{% endif %}</div>{% endfor %}
+{% if g.total and g.rut and g.rut != 'SIN_FACTURA' and g.minimo %}<p class="sub">Total aprox. <b>{{g.valor|clp}}</b> con IVA (mínimo {{g.minimo|clp}}).
+{% if g.no_alcanza %} <span class="delta baja">No llega al mínimo ni pidiendo para 3 pedidos: conviene juntarlo con el próximo.</span>{% elif g.agregado %} Para llegar al mínimo se sumó {% for p, q in g.agregado.items() %}+{{q|round|int}} {{p}}{{', ' if not loop.last}}{% endfor %}.{% endif %}</p>{% endif %}
+{% if g.total and g.rut and g.rut != 'SIN_FACTURA' %}<details><summary>Mensaje para {{g.nombre}}</summary><pre style="white-space:pre-wrap">{{mensaje_pedido(g)}}</pre></details>{% endif %}</div>{% endfor %}
 {% if not pedidos %}<p class="sub">Aparece cuando haya stock cargado y ventas de las últimas 4 semanas.</p>{% endif %}</section>
 <form class="bloque" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="ajustes"><input type="hidden" name="v" value="{{v}}">
 <h2>Ajustes del pedido</h2>
-<p class="sub">Objetivo fijo: para pedir siempre hasta esa cantidad, en vez de calcularla. Proveedor: para los que no tienen factura vinculada. Abajo, cada cuánto le piden a cada proveedor y su pedido mínimo.</p>
+<p class="sub">Solo si quieres cambiar el cálculo. {{tip('ajustes_pedido')}}</p>
 <div class="tabla"><table><tr><th class="l">Producto</th><th>Objetivo fijo</th><th class="l">Proveedor</th></tr>
 {% for a in ajuste %}<tr><td class="l">{{a.producto}}</td>
 <td><input class="n" name="obj:{{a.producto}}" value="{{a.objetivo|round|int if a.objetivo is not none else ''}}" inputmode="decimal" style="width:70px" placeholder="auto" aria-label="Objetivo fijo de {{a.producto}}"></td>
@@ -54,12 +53,12 @@
 <span><b>{{s.producto}}</b> = «{{s.texto}}» de {{s.proveedor}}</span></label></li>{% endfor %}</ul>
 <p class="nota">Si la factura trae cajas o packs (por ejemplo, 1 caja de 12), después cambia el «divide por» en la ficha del proveedor.</p><button class="btn">Vincular los marcados</button></form>{% endif %}
 {% if sin_vinculo %}<form class="aviso" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="sin_factura">
-<b>Sin factura vinculada ({{sin_vinculo|length}}):</b> sus pedidos no se suman solos al stock. Si tienen factura, vincúlalos en la ficha de su proveedor (<a href="/compras">Facturas y proveedores</a>). Si llegan sin factura, márcalos y se anotan al llegar («llegaron 10 ciabatta jamón queso»).
+<b>Sin factura vinculada ({{sin_vinculo|length}}):</b> sus pedidos no se suman solos al stock. Si tienen factura, vincúlalos en la ficha de su proveedor (<a href="/compras">Proveedores y facturas</a>). Si llegan sin factura, márcalos y se anotan al llegar («llegaron 10 ciabatta jamón queso»).
 <div class="fila" style="flex-wrap:wrap;gap:6px 14px;margin:8px 0">{% for p in sin_vinculo %}<label><input type="checkbox" name="p" value="{{p}}"> {{p}}</label>{% endfor %}</div>
 <button class="btn sec mini">Marcar como «llegan sin factura»</button></form>{% endif %}
-<section class="bloque"><h2>Qué hay hoy</h2><div class="tabla"><table><tr><th class="l">Producto</th><th>Último conteo</th><th>Llegó</th><th>Se vendió</th><th>Debería haber</th><th>Mínimo</th><th>Costo c/u</th><th>Valor</th></tr>
+<section class="bloque"><h2>Hoy</h2><div class="tabla"><table><tr><th class="l">Producto</th><th>Último conteo</th><th>Llegó</th><th>Se vendió</th><th>Debería haber</th><th>Mínimo</th><th>Costo c/u</th><th>Valor</th></tr>
 {% for f in filas if f.activo %}<tr class="{{'falta' if f.bajo}}"><td class="l"><a href="/receta?p={{f.producto|urlencode}}">{{f.producto}}</a></td><td>{{f.conteo|round|int}}</td><td>{{('+' ~ (f.entradas|round|int)) if f.entradas else '—'}}</td><td>{{('-' ~ (f.ventas|round|int)) if f.ventas else '—'}}</td>
-<td><b>{{f.esperado|round|int}}</b>{% if f.bajo %} <span class="delta baja">bajo</span>{% endif %}</td><td>{{f.minimo|round|int if f.minimo is not none else '—'}}</td><td>{{f.costo|clp if f.costo is not none else 'sin costo'}}</td><td>{{f.valor|clp}}</td></tr>{% endfor %}</table></div>
+<td>{% if f.esperado < 0 %}<b>0</b> <span class="delta baja" title="Se vendieron {{(-f.esperado)|round|int}} más de los que había: falta una factura o el conteo quedó corto. Sube el stock de FUDO para corregir.">revisar</span>{% else %}<b>{{f.esperado|round|int}}</b>{% endif %}{% if f.bajo %} <span class="delta baja">bajo</span>{% endif %}</td><td>{{f.minimo|round|int if f.minimo is not none else '—'}}</td><td>{{f.costo|clp if f.costo is not none else 'sin costo'}}</td><td>{{f.valor|clp}}</td></tr>{% endfor %}</table></div>
 {% set inactivos = filas|rejectattr('activo')|list %}{% if inactivos %}<details style="margin-top:10px"><summary>Ya no se venden ({{inactivos|length}}): en 0 y sin ventas en 4 semanas</summary>
 <p class="sub" style="margin-top:6px">{{ inactivos|map(attribute='producto')|join(', ') }}. No aparecen en avisos ni pedidos. Si vuelven a venderse o llegan, reaparecen solos.</p></details>{% endif %}
 <p class="nota">Los combos también descuentan (un Cappu + Brownie resta un Brownie). Un combo genérico como «Cappu + Sandwich» no se puede descontar de un sándwich en particular.</p></section>

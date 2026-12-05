@@ -81,14 +81,16 @@ def tip(clave):
 
 T.env.globals.update(tip=tip, G=GLOSARIO, CATS_UI=CATEGORIAS_UI, GRUPOS=GRUPO_NOMBRE)
 # Menú: 8 secciones (como Toast, Square, Lightspeed, MarginEdge, Restaurant365 y Loyverse) con sub-pestañas arriba.
-NAV = [("Inicio", [("/", "Tablero")]),
-       ("Ventas", [("/decisiones", "Qué hacer"), ("/decisiones?v=tendencias", "Tendencias")]),
-       ("Productos", [("/productos", "Carta y márgenes"), ("/seguimiento", "Cambios")]),
-       ("Stock", [("/stock", "Qué hay"), ("/stock?v=vitrina", "Vitrina"), ("/stock?v=pedidos", "Pedidos")]),
-       ("Compras", [("/compras", "Facturas y proveedores"), ("/insumos", "Insumos y precios"), ("/costos-fijos", "Gastos fijos")]),
+NAV = [("Inicio", [("/", "Inicio")]),
+       ("Ventas", [("/ventas", "Por día y hora"), ("/ventas?v=ideas", "Ideas para vender más")]),
+       ("Productos", [("/productos", "Márgenes"), ("/productos?v=precios", "Precios a revisar"), ("/productos?v=combos", "Combos"),
+                      ("/seguimiento", "Historial de cambios")]),
+       ("Stock", [("/stock", "Inventario"), ("/stock?v=vitrina", "Vitrina"), ("/stock?v=pedidos", "Pedidos")]),
+       ("Compras", [("/compras", "Proveedores y facturas"), ("/insumos", "Insumos"), ("/costos-fijos", "Gastos fijos")]),
        ("Equipo", [("/turnos", "Turnos")]),
-       ("Resultados", [("/mes", "Cierre del mes"), ("/resultados", "Mes a mes"), ("/impuestos", "IVA")]),
-       ("Configuración", [("/cargar", "Subir archivos"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios y claves"), ("/ayuda", "Ayuda")])]
+       ("Resultados", [("/resultados", "Estado de resultados"), ("/mes", "Cierre del mes"), ("/impuestos", "IVA y F29"),
+                       ("/simulador", "Simulador")]),
+       ("Configuración", [("/cargar", "Subir archivos"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios"), ("/ayuda", "Ayuda")])]
 # páginas de detalle que viven dentro de una sub-pestaña
 DETALLE = {"/receta": "/productos", "/proveedor": "/compras"}
 
@@ -182,6 +184,17 @@ def rango(request, con, meses=6):
     return desde, hasta, lista, ps
 
 
+def _atajos_meses(ps, base):
+    """Botones de período iguales en todo el panel: los últimos meses por su nombre y rangos de 3 y 6 meses."""
+    if not ps:
+        return []
+    out = [(TB.MESES_LARGO[int(p[5:7]) - 1], p, p) for p in reversed(ps[-3:])]
+    for n in (3, 6):
+        if len(ps) >= n:
+            out.append((f"Últimos {n} meses", ps[-n], ps[-1]))
+    return [(t, a, b, f"{base}?desde={a}&hasta={b}") for t, a, b in out]
+
+
 @app.get("/login", response_class=HTMLResponse)
 def login_get(request: Request):
     return page(request, "login.html", error=None)
@@ -220,8 +233,8 @@ def tablero(request: Request):
     q = request.query_params
     clave = q.get("p") or ("" if q.get("desde") else "semana_pasada")
     try:
-        if clave in pre:
-            nombre, d0, d1 = pre[clave]
+        if q.get("p"):
+            nombre, d0, d1 = TB.periodo_clave(clave, pre)
         else:
             d0, d1 = date.fromisoformat(q["desde"]), date.fromisoformat(q["hasta"])
             if d1 < d0:
@@ -384,9 +397,15 @@ def estado_resultados(request):
 
 
 @app.get("/productos", response_class=HTMLResponse)
-def productos(request: Request):
+def productos(request: Request, v: str = ""):
     user(request)
     con = db()
+    if v == "precios":
+        desde, hasta = _ventana_precios(con)
+        return page(request, "decisiones.html", vista="precios", desde=desde, hasta=hasta,
+                    precios=A.precios_a_revisar(con, F.load_cfg(con), desde, hasta))
+    if v == "combos":
+        return page(request, "productos.html", vista="combos", of=O.resumen(con, F.load_cfg(con)))
     desde, hasta, _, ps = rango(request, con, 3)
     r = F.margen_productos(con, desde, hasta, F.load_cfg(con, F.fin_de_mes(hasta)))
     puntos = [{"x": d["cantidad"], "y": d["margen_unit"], "n": d["producto"], "c": d["contribucion"]}
@@ -398,10 +417,9 @@ def productos(request: Request):
     nuevos = [dict(x) for x in con.execute("SELECT * FROM producto_manual m WHERE NOT EXISTS "
                                            "(SELECT 1 FROM venta_producto v WHERE v.producto=m.producto) ORDER BY creado DESC")]
     cats_fudo = [x[0] for x in con.execute("SELECT DISTINCT categoria FROM venta_producto WHERE categoria IS NOT NULL ORDER BY 1")]
-    return page(request, "productos.html", r=r, desde=desde, hasta=hasta, ps=ps, conteo=conteo, segs=segs,
+    return page(request, "productos.html", vista="", r=r, desde=desde, hasta=hasta, ps=ps, conteo=conteo, segs=segs,
                 todos=todos_productos(con), nuevos=nuevos, cats_fudo=cats_fudo,
-                of=O.resumen(con, F.load_cfg(con)),
-                grupo=request.query_params.get("grupo", ""),
+                grupo=request.query_params.get("grupo", ""), atajos=_atajos_meses(ps, "/productos"),
                 chart=json.dumps({"puntos": puntos, "umbral": r["umbral"]}))
 
 
@@ -630,11 +648,12 @@ def stock_page(request: Request, v: str = ""):
     entradas = [dict(r) for r in con.execute("SELECT * FROM stock_entrada ORDER BY id DESC LIMIT 15")]
     pa, provs = VT.ajustes(con), PD.proveedores(con)
     ajuste = [{"producto": p, "vida": VT.vida(con, p, pa), "objetivo": (pa.get(p) or {}).get("objetivo"),
-               "proveedor": (pa.get(p) or {}).get("proveedor") or ""} for p in ST.productos(con)]
+               "proveedor": (pa.get(p) or {}).get("proveedor") or ""} for p in ST.productos(con)
+              if p in activos or (pa.get(p) and any((pa[p] or {}).get(k) for k in ("objetivo", "proveedor")))]
     pedidos = PD.sugerido(con, cfg)
     return page(request, "stock.html", v=v if v in ("vitrina", "pedidos") else "", vitrina=sorted(VT.estado(con), key=lambda x: (x["dias"], x["producto"])), pedidos=pedidos,
-                ajuste=ajuste, provs=provs, dias_prov=[(g["rut"], g["nombre"], g["dias"], g["minimo"]) for g in pedidos if g["rut"]],
-                mensaje_pedido=PD.mensaje, sug=ST.sugerencias(con), entradas=entradas, prods=ST.productos(con),
+                ajuste=ajuste, provs=provs, dias_prov=[(g["rut"], g["nombre"], g["dias"], g["minimo"]) for g in pedidos if g["rut"] and g["rut"] != "SIN_FACTURA"],
+                mensaje_pedido=PD.mensaje, sug=ST.sugerencias(con), entradas=entradas, prods=[p for p in ST.productos(con) if p in activos] or ST.productos(con),
                 hoy=date.today().isoformat(), msg=request.session.pop("msg", None), filas=filas, ajustes=aj, ultimo=ult, sin_vinculo=sin_vinculo,
                 valor=sum(f["valor"] or 0 for f in filas), merma=ST.merma_mes(con, mes, cfg), mes=mes,
                 dias=(date.today() - date.fromisoformat(ult)).days if ult else None)
@@ -766,11 +785,15 @@ def turnos_page(request: Request):
         return RedirectResponse("/cargar", 303)
     ultimo = date.fromisoformat(ultimo)
     q = request.query_params
-    clave = q.get("p") or ("" if q.get("desde") or q.get("mes") else "mes_pasado")
     pres = TB.presets(ultimo)
+    clave = q.get("p") or ("" if q.get("desde") or q.get("mes") else f"m{ultimo.strftime('%Y-%m')}")
     mes = q.get("mes", "")
-    if clave in pres:
-        nombre, d0, d1 = pres[clave]
+    try:
+        nombre, d0, d1 = TB.periodo_clave(clave, pres) if clave else (None, None, None)
+    except KeyError:
+        nombre = None
+    if nombre:
+        pass
     elif len(mes) == 7 and mes in F.periodos(con):
         d0, d1 = date.fromisoformat(mes + "-01"), date.fromisoformat(F.fin_de_mes(mes))
         nombre = I.mes_largo(mes).capitalize()
@@ -778,8 +801,8 @@ def turnos_page(request: Request):
         try:
             d0, d1 = date.fromisoformat(q.get("desde", "")), date.fromisoformat(q.get("hasta", ""))
         except ValueError:
-            nombre, d0, d1 = pres["mes_pasado"]
-            clave = "mes_pasado"
+            clave = f"m{ultimo.strftime('%Y-%m')}"
+            nombre, d0, d1 = TB.periodo_clave(clave, pres)
         else:
             d0, d1 = min(d0, d1), max(d0, d1)
             nombre = "Rango elegido"
@@ -789,7 +812,7 @@ def turnos_page(request: Request):
     GS.costos_personas(con, cfg, tur, cfg["empresa"]["iva"])
     horas = {d: GS.horas_por_turno(con, d, d0, d1) for d in range(6)}
     return page(request, "turnos.html", tur=tur, dias=GS.DIAS, graf=json.dumps({"horas": horas}), msg=request.session.pop("msg", None),
-                presets=[(k, v[0]) for k, v in pres.items() if k in ("semana_pasada", "mes", "mes_pasado", "30", "90")],
+                presets=[(k, v[0]) for k, v in pres.items() if k != "anio"],
                 clave=clave, nombre=nombre, d0=d0, d1=d1, ultimo=ultimo, meses=list(reversed(F.periodos(con))), mes=mes)
 
 
@@ -902,25 +925,46 @@ async def f29_post(request: Request):
     return RedirectResponse("/impuestos", 303)
 
 
-@app.get("/decisiones", response_class=HTMLResponse)
-def decisiones(request: Request, v: str = ""):
+@app.get("/decisiones")
+def decisiones_vieja(v: str = ""):
+    return RedirectResponse("/ventas" if v == "tendencias" else "/ventas?v=ideas", 303)
+
+
+def _ventana_precios(con):
+    ps = F.periodos(con)
+    hoy = date.today().strftime("%Y-%m")
+    cerrados = [x for x in ps if x < hoy] or ps
+    return cerrados[max(len(cerrados) - 3, 0)], cerrados[-1]
+
+
+@app.get("/ventas", response_class=HTMLResponse)
+def ventas(request: Request, v: str = ""):
+    """Ventas → Por día y hora (estimación de la semana, días, mapa de horas, productos que suben o bajan)
+    e Ideas para vender más (recomendaciones y combos para probar)."""
     user(request)
     con = db()
     cfg = F.load_cfg(con)
-    ps = F.periodos(con)
-    if not ps:
+    if not F.periodos(con):
         return RedirectResponse("/cargar", 303)
-    hoy = date.today().strftime("%Y-%m")
-    cerrados = [x for x in ps if x < hoy] or ps
-    desde, hasta = cerrados[max(len(cerrados) - 3, 0)], cerrados[-1]
-    dias, mapa = A.por_dia_semana(con), A.mapa_horas(con)
-    precios, tend = A.precios_a_revisar(con, F.load_cfg(con), desde, hasta), A.tendencia_productos(con)
+    dias, mapa, tend = A.por_dia_semana(con), A.mapa_horas(con), A.tendencia_productos(con)
+    if v == "ideas":
+        desde, hasta = _ventana_precios(con)
+        precios = A.precios_a_revisar(con, cfg, desde, hasta)
+        return page(request, "decisiones.html", vista="ideas", rec=A.recomendaciones(dias, mapa, precios, tend),
+                    of=O.resumen(con, cfg), ini=A.ventanas(con)[0])
+    return page(request, "decisiones.html", vista="ventas", dias=dias, mapa=mapa, est=A.estimacion(con), tend=tend,
+                ini=A.ventanas(con)[0])
+
+
+@app.get("/simulador", response_class=HTMLResponse)
+def simulador(request: Request):
+    user(request)
+    con = db()
+    cfg = F.load_cfg(con)
     sim = SIM.base(con, cfg)
     if sim:
         sim["elasticidad"] = SIM.elasticidad(con, cfg)
-    return page(request, "decisiones.html", v="tendencias" if v == "tendencias" else "", sim=sim, sim_json=json.dumps(sim, default=str), dias=dias, mapa=mapa, est=A.estimacion(con), precios=precios,
-                tend=tend, rec=A.recomendaciones(dias, mapa, precios, tend), desde=desde, hasta=hasta,
-                ini=A.ventanas(con)[0])
+    return page(request, "decisiones.html", vista="simulador", sim=sim, sim_json=json.dumps(sim, default=str))
 
 
 @app.get("/bot", response_class=HTMLResponse)
@@ -1014,13 +1058,15 @@ def ayuda(request: Request):
 def cargar(request: Request):
     user(request)
     con = db()
-    trabajos = [dict(r) for r in con.execute("SELECT * FROM trabajo ORDER BY id DESC LIMIT 3")]
+    hace = (date.today() - timedelta(days=7)).isoformat()
+    trabajos = [dict(r) for r in con.execute("SELECT * FROM trabajo WHERE total > 0 AND (estado='en curso' OR creado >= ?) "
+                                             "ORDER BY id DESC LIMIT 3", (hace,))]
     estado = {"ventas": con.execute("SELECT MIN(fecha), MAX(fecha) FROM venta_hora").fetchone(),
               "productos": con.execute("SELECT MIN(fecha), MAX(fecha) FROM venta_producto").fetchone(),
               "compras": [r[0] for r in con.execute("SELECT DISTINCT periodo FROM compra ORDER BY 1")],
               "lineas": con.execute("SELECT COUNT(*) FROM factura_linea").fetchone()[0]}
     return page(request, "cargar.html", estado=estado, msgs=request.session.pop("msgs", []), trabajos=trabajos,
-                pendiente=_pendiente(request.session.get("pendiente")), cal=CG.calendario(con),
+                pendiente=_pendiente(request.session.get("pendiente")), cal=CG.calendario(con), archivos=CG.archivos(con),
                 en_curso=any(t["estado"] == "en curso" for t in trabajos))
 
 
@@ -1031,7 +1077,7 @@ def _post_importacion(con, tipos, msgs):
     if "productos" in tipos:
         n = S.detectar(con, avisar_desde=(date.today() - timedelta(days=30)).isoformat())
         if n:
-            msgs.append(("ok", f"Detecté {len(n)} cambios nuevos en la carta (precios o productos). Míralos en Productos → Cambios."))
+            msgs.append(("ok", f"Detecté {len(n)} cambios nuevos en la carta (precios o productos). Míralos en Productos → Historial de cambios."))
 
 
 @app.post("/cargar")
@@ -1051,7 +1097,26 @@ async def cargar_post(request: Request):
         try:
             if len(data) > (80 if low.endswith(".zip") else 20) * 1024 * 1024:
                 raise ValueError("archivo demasiado grande (máximo 20 MB, o 80 MB si es ZIP)")
-            if low.endswith(".pdf") or low.endswith(".zip"):
+            if low.endswith(".zip"):
+                # FUDO exporta el stock como ZIP con un Excel adentro: los Excel/CSV van a la vista previa, los PDF al lector de facturas
+                import zipfile, io
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    pdfs = False
+                    for i in z.infolist():
+                        base = i.filename.rsplit("/", 1)[-1]
+                        if base.startswith(".") or i.is_dir():
+                            continue
+                        if base.lower().endswith((".xlsx", ".csv")) and i.file_size < 20 * 1024 * 1024:
+                            carpeta.mkdir(parents=True, exist_ok=True)
+                            (carpeta / base).write_bytes(z.read(i))
+                            previas.append(CG.vista_previa(con, base, str(carpeta / base)))
+                        elif base.lower().endswith(".pdf"):
+                            pdfs = True
+                    if pdfs:
+                        lote.append((name, data))
+                    elif not any(True for i in z.infolist() if i.filename.lower().endswith((".xlsx", ".csv"))):
+                        raise ValueError("el ZIP no trae ni Excel ni PDF")
+            elif low.endswith(".pdf"):
                 lote.append((name, data))
             elif low.endswith(".toml"):
                 F.seed_from_config(con, tomllib.loads(data.decode("utf-8")))

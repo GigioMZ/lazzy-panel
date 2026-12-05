@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% from "_m.html" import cat_select %}{% block title %}{{nombre}}{% endblock %}{% block main %}
-<p class="migas"><a href="/compras">Facturas y proveedores</a></p>
+<p class="migas"><a href="/compras">Proveedores y facturas</a></p>
 <div class="cab"><h1>{{nombre}}</h1></div>
 <p class="sub">{% if alias %}{{info.razon}} · {% endif %}RUT {{rut}}. {{info.n}} facturas{% if info.desde %} desde el {{info.desde[8:10]}}-{{info.desde[5:7]}}-{{info.desde[:4]}}{% endif %}, {{info.neto|clp}} sin IVA en total. Te vende: <b>{{cat|cat}}</b>.</p>
 {% if msg %}<p class="aviso ok">{{msg}}</p>{% endif %}
@@ -8,7 +8,7 @@
 <label class="campo"><span>Nombre comercial {{tip('alias')}}</span><span class="fila"><input name="alias" value="{{alias}}" placeholder="{{info.razon}}" maxlength="60"> <button class="btn">Guardar</button></span></label>
 <p class="nota">Déjalo vacío para usar la razón social.</p></form>
 <form class="panel" method="post" action="/compras/proveedor"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="rut" value="{{rut}}"><input type="hidden" name="nombre" value="{{info.razon}}"><input type="hidden" name="volver" value="/proveedor?rut={{rut}}">
-<label class="campo"><span>Qué te vende {{tip('categoria')}}</span>{{ cat_select(cat, auto=true) }}</label></form>
+<label class="campo"><span>Qué te vende {{tip('categoria')}}</span>{{ cat_select(cat, auto=true, ocultar=('remuneraciones','sueldo_sin_boleta')) }}</label></form>
 </div>
 <section class="bloque"><h2>Compras por mes, sin IVA</h2><div class="grafico" style="height:220px"><canvas id="gMeses" role="img" aria-label="Compras a {{nombre}} por mes"></canvas></div></section>
 <section class="bloque"><h2>Qué le compras</h2>

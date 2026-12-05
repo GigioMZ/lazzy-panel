@@ -1,16 +1,33 @@
-{% extends "base.html" %}{% from "_m.html" import th %}{% block title %}Ventas{% endblock %}{% block main %}
-<div class="cab"><h1>{{ "Tendencias" if v == "tendencias" else "Qué hacer" }}</h1></div>
-{% if v == "tendencias" %}<p class="sub">Cómo se mueven las ventas: cuánto esperar esta semana, qué días y horas venden más, y qué productos suben o bajan. Últimas 12 semanas{% if ini %} (desde el {{ini.day}}-{{'%02d'|format(ini.month)}}){% endif %}.</p>
-{% else %}<p class="sub">Qué hacer con los números: cuándo poner anuncios, cuándo reforzar el turno, qué precios mover y qué pasaría si cambias precios o sueldos. Se calcula con las últimas 12 semanas{% if ini %} (desde el {{ini.day}}-{{'%02d'|format(ini.month)}}){% endif %}.</p>{% endif %}
+{% extends "base.html" %}{% from "_m.html" import th %}{% block title %}{{ {'ideas':'Ideas para vender más','precios':'Precios a revisar','simulador':'Simulador'}.get(vista, 'Ventas por día y hora') }}{% endblock %}{% block main %}
+{% if vista == "ideas" %}<div class="cab"><h1>Ideas para vender más</h1></div>
+<p class="sub">Sale de las últimas 12 semanas{% if ini %} (desde el {{ini.day}}/{{ini.month}}){% endif %}.</p>
+{% if rec %}<section class="bloque"><ul class="pend">{% for r in rec %}<li><p><b>{{r.titulo}}.</b> {{r.texto}}</p></li>{% endfor %}</ul></section>{% endif %}
 
-{% if v != "tendencias" %}
-{% if rec %}<section class="bloque"><h2>Recomendaciones</h2><ul class="pend">{% for r in rec %}<li><p><b>{{r.titulo}}.</b> {{r.texto}}</p></li>{% endfor %}</ul></section>{% endif %}
+{% if not rec %}<p class="sub">Todavía no hay suficientes semanas de ventas para sugerir algo.</p>{% endif %}
+{% if of and of.sugeridas %}<section class="bloque"><h2>Combos para probar {{tip('ofertas')}}</h2><div class="ofertas">{% for o in of.sugeridas %}<article class="oferta"><h4>{{o.nombre}}</h4>
+<p class="o-precio"><b>{{o.precio|clp}}</b> <s>{{o.separado|clp}}</s> <span class="nota">{{o.descuento}}% menos</span></p>
+<p>{{o.porque}}</p><dl><div><dt>Deja por combo</dt><dd>{{o.deja|clp}} ({{o.margen}}%)</dd></div><div><dt>Cuándo</dt><dd>{{o.cuando}}</dd></div></dl></article>{% endfor %}</div>
+<p class="nota">Para probar uno, créenlo en FUDO con «+» en el nombre (por ejemplo «{{of.sugeridas[0].nombre}}»). El panel lo detecta al subir los productos y mide su efecto en el Historial de cambios.</p></section>{% endif %}
+{% elif vista == "precios" %}<div class="cab"><h1>Precios a revisar</h1></div>
+<section class="bloque"><p class="sub">Productos bajo el margen esperado para su tipo, de {{desde|mesl}} a {{hasta|mesl}}. Ordenados por cuánta plata se pierde.</p>
+{% set pr = precios|selectattr('accion','equalto','precio')|list %}{% set co = precios|selectattr('accion','equalto','costo')|list %}{% set re = precios|selectattr('accion','equalto','receta')|list %}
+{% if pr %}<div class="tabla"><table><tr><th>Producto</th><th>Al mes</th><th>Precio hoy</th>{{ th('Margen hoy','margen') }}{{ th('Precio sugerido','precio_sugerido') }}<th>Subida</th><th>Margen nuevo</th>{{ th('Ganancia extra al mes','extra_mes') }}</tr>
+{% for x in pr %}<tr><td><a href="/receta?p={{x.producto|urlencode}}">{{x.producto}}</a></td><td>{{x.por_mes|num}}</td><td>{{x.precio_bruto|clp}}</td><td class="malo">{{x.margen_pct|pct(0)}}</td><td><b>{{x.sugerido|clp}}</b></td><td>{{x.subida|pct(0)}}</td><td>{{x.nuevo_margen|pct(0)}}</td><td>{{x.extra_mes|clp}}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if co %}<h3 style="margin-top:24px">Comprados hechos: el problema es el costo</h3><p class="sub">Habría que subir el precio más de 20%. Conviene negociar con el proveedor o cambiarlo.</p>
+<div class="tabla"><table><tr><th>Producto</th><th>Al mes</th><th>Precio hoy</th><th>Te cuesta</th>{{ th('Margen hoy','margen') }}<th>Margen esperado</th><th>Debería costarte</th><th>Pierdes al mes</th></tr>
+{% for x in co %}<tr><td><a href="/receta?p={{x.producto|urlencode}}">{{x.producto}}</a></td><td>{{x.por_mes|num}}</td><td>{{x.precio_bruto|clp}}</td><td>{{x.costo|clp}}</td><td class="malo">{{x.margen_pct|pct(0)}}</td><td>{{x.meta}}%</td><td><b>{{x.costo_obj|clp}}</b></td><td>{{x.extra_mes|clp}}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if re %}<h3 style="margin-top:24px">Preparados en el local: revisar la receta</h3><p class="sub">Subir el precio no alcanza: revisa las cantidades de la receta o el precio de sus insumos.</p>
+<div class="tabla"><table><tr><th>Producto</th><th>Al mes</th><th>Precio hoy</th><th>Te cuesta</th>{{ th('Margen hoy','margen') }}<th>Margen esperado</th><th>Debería costarte</th></tr>
+{% for x in re %}<tr><td><a href="/receta?p={{x.producto|urlencode}}">{{x.producto}}</a></td><td>{{x.por_mes|num}}</td><td>{{x.precio_bruto|clp}}</td><td>{{x.costo|clp}}</td><td class="malo">{{x.margen_pct|pct(0)}}</td><td>{{x.meta}}%</td><td><b>{{x.costo_obj|clp}}</b></td></tr>{% endfor %}</table></div>{% endif %}
+{% if not precios %}<p class="aviso ok">Todos los productos con costo cargado llegan al margen esperado.</p>{% endif %}
+<p class="nota">Margen esperado: 70% en lo que se prepara en el local, 45% en lo que se compra hecho. Los productos sin costo cargado no aparecen aquí.</p></section>
 
-{% if sim %}<section class="bloque sim" id="simulador"><h2>¿Qué pasa si…? {{tip('simulador')}}</h2>
-<p class="sub">Mueve los números y mira cómo cambiaría la ganancia de un mes normal. Parte del promedio de {{sim.meses|map('mesl')|join(', ')}}. Montos sin IVA.</p>
+{% elif vista == "simulador" %}<div class="cab"><h1>Simulador</h1></div>
+{% if sim %}<section class="bloque sim" id="simulador">
+<p class="sub">Mueve los números y mira cómo cambiaría la ganancia de un mes normal (promedio de {{sim.meses|map('mesl')|join(', ')}}, sin IVA). {{tip('simulador')}}</p>
 <div class="sim-grid"><form class="panel sim-in" onsubmit="return false" aria-label="Supuestos">
 <label class="campo"><span>Subir (o bajar) los precios de la carta <b data-o="precio"></b></span><input type="range" id="precio" min="-15" max="25" step="1" value="0"></label>
-<label class="campo"><span>Sensibilidad al precio <b data-o="elas"></b> {{tip('elasticidad')}}</span><input type="range" id="elas" min="-2" max="0" step="0.05" value="{{sim.elasticidad.valor}}"><span class="nota">{{sim.elasticidad.texto}}</span></label>
+<label class="campo"><span>Cuánto baja la venta si sube el precio <b data-o="elas"></b> {{tip('elasticidad')}}</span><input type="range" id="elas" min="-2" max="0" step="0.05" value="{{sim.elasticidad.valor}}"><span class="nota">{{sim.elasticidad.texto}}</span></label>
 <label class="campo"><span>Alza de insumos y productos comprados <b data-o="costo"></b></span><input type="range" id="costo" min="-15" max="30" step="1" value="0"></label>
 <label class="campo"><span>Sueldo extra al mes</span><input id="sueldo" inputmode="numeric" placeholder="0" value=""><span class="nota">Por ejemplo, otra persona media jornada.</span></label>
 <div class="campos dos-c"><label class="campo"><span>Días extra abiertos al mes</span><input id="dias" type="number" min="0" max="10" value="0"></label>
@@ -23,32 +40,24 @@
 <div class="tabla"><table><thead><tr><th class="l"></th><th>Hoy, mes promedio</th><th>Con los cambios</th><th>Diferencia</th></tr></thead><tbody id="sim-t"></tbody></table></div>
 <p class="nota">Supone que los cambios de precio afectan a toda la carta y que la gente compra según la sensibilidad indicada. Es una estimación para comparar opciones, no una promesa.</p></div></div></section>{% endif %}
 
-<section class="bloque"><h2>Precios a revisar</h2><p class="sub">Productos que dejan menos margen del esperado para su tipo, ordenados por cuánta plata se pierde. Calculado con {{desde|mesl}} a {{hasta|mesl}}.</p>
-{% set pr = precios|selectattr('accion','equalto','precio')|list %}{% set co = precios|selectattr('accion','equalto','costo')|list %}
-{% if pr %}<div class="tabla"><table><tr><th>Producto</th><th>Al mes</th><th>Precio hoy</th>{{ th('Margen hoy','margen') }}{{ th('Precio sugerido','precio_sugerido') }}<th>Subida</th><th>Margen nuevo</th>{{ th('Ganancia extra al mes','extra_mes') }}</tr>
-{% for x in pr %}<tr><td><a href="/receta?p={{x.producto|urlencode}}">{{x.producto}}</a></td><td>{{x.por_mes|num}}</td><td>{{x.precio_bruto|clp}}</td><td class="malo">{{x.margen_pct|pct(0)}}</td><td><b>{{x.sugerido|clp}}</b></td><td>{{x.subida|pct(0)}}</td><td>{{x.nuevo_margen|pct(0)}}</td><td>{{x.extra_mes|clp}}</td></tr>{% endfor %}</table></div>{% endif %}
-{% if co %}<h3 style="margin-top:24px">Aquí el problema es el costo, no el precio</h3><p class="sub">Habría que subir el precio más de 20% para llegar al margen esperado. Conviene negociar con el proveedor o cambiar el producto.</p>
-<div class="tabla"><table><tr><th>Producto</th><th>Al mes</th><th>Precio hoy</th><th>Te cuesta</th>{{ th('Margen hoy','margen') }}<th>Margen esperado</th><th>Debería costarte</th><th>Pierdes al mes</th></tr>
-{% for x in co %}<tr><td><a href="/receta?p={{x.producto|urlencode}}">{{x.producto}}</a></td><td>{{x.por_mes|num}}</td><td>{{x.precio_bruto|clp}}</td><td>{{x.costo|clp}}</td><td class="malo">{{x.margen_pct|pct(0)}}</td><td>{{x.meta}}%</td><td><b>{{x.costo_obj|clp}}</b></td><td>{{x.extra_mes|clp}}</td></tr>{% endfor %}</table></div>{% endif %}
-{% if not precios %}<p class="aviso ok">Todos los productos con costo cargado llegan al margen esperado.</p>{% endif %}
-<p class="nota">Margen esperado: 70% en lo que se prepara en el local, 45% en lo que se compra hecho. Los productos sin costo cargado no aparecen aquí.</p></section>
-
-{% else %}
+{% if not sim %}<p class="sub">Aparece cuando haya al menos un mes completo cargado.</p>{% endif %}
+{% else %}<div class="cab"><h1>Ventas por día y hora</h1></div>
+<p class="sub">Con IVA, como en FUDO. Últimas 12 semanas{% if ini %} (desde el {{ini.day}}/{{ini.month}}){% endif %}.</p>
 <section class="bloque"><h2>Esta semana deberías vender {{est.total|clp}} {{ tip('estimacion') }}</h2>
-<p class="sub">Con IVA, como lo ves en caja. {% if est.tendencia is not none %}Las ventas de las últimas 4 semanas van {{ est.tendencia|abs|pct }} {{ 'arriba' if est.tendencia >= 0 else 'abajo' }} de las 4 anteriores {{ tip('tendencia') }}{% if est.topado %} (para estimar se usa como máximo 15%){% endif %}.{% endif %}</p>
+<p class="sub">{% if est.tendencia is not none %}Las ventas de las últimas 4 semanas van {{ est.tendencia|abs|pct }} {{ 'arriba' if est.tendencia >= 0 else 'abajo' }} de las 4 anteriores {{ tip('tendencia') }}{% if est.topado %} (para estimar se usa como máximo 15%){% endif %}.{% endif %}</p>
 <div class="tabla" style="max-width:760px"><table><tr><th>Día</th><th>Venta estimada</th><th>Rango normal</th><th>Ventas (clientes)</th></tr>
 {% for d in est.dias %}<tr><td>{{d.nombre|capitalize}} {{d.fecha.day}}</td>{% if d.abierto %}<td><b>{{d.venta|clp}}</b></td><td>{{d.min|clp}} a {{d.max|clp}}</td><td>{{d.tickets}}</td>{% else %}<td colspan="3" class="l">Cerrado</td>{% endif %}</tr>{% endfor %}</table></div>
 <p class="nota">Si un día vendes bajo el rango, algo pasó: vale la pena anotarlo (lluvia, feriado, corte de luz) para entender el número.</p></section>
 
-<section class="bloque"><h2>Cuánto vendes cada día de la semana</h2><p class="sub">Promedio por día abierto, con IVA. El sábado abre solo de 10 a 14, por eso se ve más bajo: compáralo con la venta por hora.</p>
+<section class="bloque"><h2>Cuánto vendes cada día de la semana</h2><p class="sub">Promedio por día abierto. El sábado abre de 10 a 14: compáralo por hora.</p>
 <div class="mil" style="grid-template-columns:minmax(110px,150px) minmax(80px,1fr) 100px minmax(0,230px)">{% for d in dias %}<div class="mf">
 <div class="n">{{d.nombre|capitalize}}</div>{% if d.abierto %}<div class="pista"><div class="barra" style="width:{{d.ancho}}%"></div></div><div class="v">{{d.venta|clp}}</div>
 <div class="m">{{d.tickets}} ventas, {{d.por_hora|clp}} por hora abierta</div>{% else %}<div class="pista"></div><div class="v">—</div><div class="m">cerrado</div>{% endif %}</div>{% endfor %}</div></section>
 
-<section class="bloque"><h2>Mapa de horas {{ tip('mapa_horas') }}</h2><p class="sub">Venta promedio con IVA en cada hora. Más oscuro, más venta. Pasa el mouse sobre una celda para ver cuántas ventas son.</p>
+<section class="bloque"><h2>Mapa de horas {{ tip('mapa_horas') }}</h2><p class="sub">Venta promedio de cada hora, en miles de pesos. Más oscuro, más venta.</p>
 <div class="tabla"><table class="calor"><tr><th></th>{% for h in mapa.horas %}<th>{{h}} h</th>{% endfor %}</tr>
 {% for f in mapa.filas %}<tr><td>{{f.nombre|capitalize}}</td>{% for c in f.celdas %}<td style="background:{{c.fondo}};color:{{ 'var(--tinta)' if c.claro else '#fff' }}" title="{{f.nombre|capitalize}} de {{c.hora}}:00 a {{c.hora+1}}:00: {{c.venta|clp}} en {{'%g'|format(c.tickets)|replace('.',',')}} ventas promedio">{% if c.venta >= 500 %}{{ (c.venta/1000)|round|int }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</table></div>
-<p class="nota">Los números son miles de pesos: 45 = $45.000 en esa hora.</p></section>
+</section>
 
 <section class="bloque"><h2>Qué se vende más y qué se vende menos</h2><p class="sub">Unidades de las últimas 4 semanas contra las 4 anteriores. Solo productos con al menos 8 unidades. {{ tip('tendencia') }}</p>
 <div class="dos">{% for titulo, lista in [("Subiendo", tend|selectattr('cambio')|selectattr('cambio','gt',0)|list), ("Bajando", (tend|selectattr('cambio')|selectattr('cambio','lt',0)|list)|reverse|list)] %}
@@ -56,7 +65,7 @@
 {% for x in lista[:10] %}<tr><td>{{x.producto}}</td><td>{{x.ant}}</td><td>{{x.rec}}</td><td class="{{'malo' if x.cambio < 0}}">{{ '▲' if x.cambio > 0 else '▼' }} {{x.cambio|abs|pct(0)}}</td></tr>{% endfor %}
 {% if not lista %}<tr><td colspan="4" class="l">Ninguno</td></tr>{% endif %}</table></div></div>{% endfor %}</div></section>
 {% endif %}{% endblock %}
-{% block js %}{% if sim and v != "tendencias" %}<script>
+{% block js %}{% if sim and vista == "simulador" %}<script>
 (function () {
   var B = {{sim_json|safe}}, $ = function (id) { return document.getElementById(id); };
   var num = function (id) { return parseFloat(String($(id).value).replace(/\./g, '').replace(',', '.')) || 0; };

@@ -148,6 +148,10 @@ def precios_a_revisar(con, cfg, desde, hasta):
             x.update(accion="precio", sugerido=sugerido, subida=round(100 * subida, 1),
                      nuevo_margen=round(100 * (1 - d["costo"] / nuevo_neto), 1),
                      extra_mes=round((nuevo_neto - d["precio_neto"]) * x["por_mes"]))
+        elif con.execute("SELECT 1 FROM receta WHERE producto=? LIMIT 1", (d["producto"],)).fetchone():
+            # se prepara en el local: no hay proveedor con quien negociar, lo que se revisa es la receta o el precio
+            x.update(accion="receta", costo_obj=round(d["precio_neto"] * (1 - meta / 100)),
+                     extra_mes=round((d["costo"] - d["precio_neto"] * (1 - meta / 100)) * x["por_mes"]))
         else:
             x.update(accion="costo", costo_obj=round(d["precio_neto"] * (1 - meta / 100)),
                      extra_mes=round((d["costo"] - d["precio_neto"] * (1 - meta / 100)) * x["por_mes"]))

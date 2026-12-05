@@ -4,7 +4,7 @@ Para períodos cortos las facturas no sirven (se compra una vez para varias sema
 - el costo de lo vendido sale de las recetas y costos de cada producto (como Shopify);
 - sueldos y gastos del local se prorratean por día desde el mes;
 - la comisión de tarjetas se calcula con la tasa sobre lo cobrado con tarjeta.
-El cierre real de cada mes, con facturas, está en «Mes a mes»."""
+Un mes completo y cerrado se toma tal cual del Estado de resultados, para que las cifras calcen siempre."""
 import calendar
 from datetime import date, timedelta
 
@@ -15,21 +15,42 @@ DIAS_CORTO = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 MESES = "ene feb mar abr may jun jul ago sep oct nov dic".split()
 
 
-def presets(ultimo):
-    """Períodos rápidos, relativos al último día con ventas cargadas."""
-    hoy = ultimo
+MESES_LARGO = "Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre".split()
+
+
+def presets(ultimo, hoy=None):
+    """Períodos rápidos por fecha de calendario (no por el último día cargado): los meses van con su nombre
+    para que nunca diga «mes pasado» mostrando otro mes. «Últimos 30 días» termina en el último día con ventas."""
+    hoy = hoy or date.today()
     lunes = hoy - timedelta(days=hoy.weekday())
-    ini_mes = hoy.replace(day=1)
-    fin_mes_ant = ini_mes - timedelta(days=1)
-    return {
-        "semana": ("Esta semana", lunes, hoy),
-        "semana_pasada": ("Semana pasada", lunes - timedelta(days=7), lunes - timedelta(days=1)),
-        "mes": ("Este mes", ini_mes, hoy),
-        "mes_pasado": ("Mes pasado", fin_mes_ant.replace(day=1), fin_mes_ant),
-        "30": ("Últimos 30 días", hoy - timedelta(days=29), hoy),
-        "90": ("Últimos 90 días", hoy - timedelta(days=89), hoy),
-        "anio": ("Este año", hoy.replace(month=1, day=1), hoy),
-    }
+    out = {"semana_pasada": ("Semana pasada", lunes - timedelta(days=7), lunes - timedelta(days=1))}
+    m = hoy.replace(day=1)
+    meses = []
+    for _ in range(4):
+        fin = (m + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        meses.append((f"m{m.strftime('%Y-%m')}", (MESES_LARGO[m.month - 1] + ("" if m.year == hoy.year else f" {m.year}"), m, fin)))
+        m = (m - timedelta(days=1)).replace(day=1)
+    if ultimo < hoy.replace(day=1):          # el mes en curso todavía no tiene ventas cargadas
+        meses = meses[1:]
+    out.update(meses[:3])
+    out["30"] = ("Últimos 30 días", ultimo - timedelta(days=29), ultimo)
+    out["anio"] = (f"Año {hoy.year}" if ultimo.year == hoy.year else f"Año {ultimo.year}", ultimo.replace(month=1, day=1), ultimo)
+    return out
+
+
+def periodo_clave(clave, pre, hoy=None):
+    """Resuelve una clave de período, incluidas las antiguas («mes», «mes_pasado») y cualquier mes «mAAAA-MM»."""
+    if clave in pre:
+        return pre[clave]
+    hoy = hoy or date.today()
+    if clave in ("mes", "mes_pasado"):
+        m = hoy.replace(day=1) if clave == "mes" else (hoy.replace(day=1) - timedelta(days=1)).replace(day=1)
+        clave = f"m{m.strftime('%Y-%m')}"
+    if clave.startswith("m") and len(clave) == 8:
+        m = date.fromisoformat(clave[1:] + "-01")
+        fin = (m + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        return (MESES_LARGO[m.month - 1] + f" {m.year}", m, fin)
+    raise KeyError(clave)
 
 
 def anterior(d0, d1, modo="periodo"):
@@ -82,6 +103,47 @@ def _gastos_mes(con, cfg, periodo, cache, hoy):
     return cache[periodo]
 
 
+def _tarjetas(con, a, b):
+    tarj = {"debito": 0, "credito": 0}
+    for r in con.execute("SELECT medio, SUM(bruto) b FROM venta_medio_pago WHERE fecha BETWEEN ? AND ? GROUP BY medio", (a, b)):
+        m = r["medio"].lower()
+        if "tarj" in m or "débito" in m or "crédito" in m or "debito" in m or "credito" in m:
+            tarj["credito" if "cr" in m else "debito"] += r["b"]
+    return tarj
+
+
+def _mes_completo(con, cfg, p, cache):
+    """Un mes entero sale tal cual del Estado de resultados: así Inicio y Resultados nunca muestran ganancias distintas."""
+    k = ("pnl", p)
+    if k not in cache:
+        r = F.pnl_mes(con, p, cfg)
+        com = r["lineas"].get("gasto_operacional", {}).get("comision_tarjetas", 0)
+        cache[k] = {"costo_venta": r["costo_venta"], "estimado": r["costo_estimado"], "merma": r["merma"],
+                    "sueldos": r["personal"], "gastos": r["gasto_operacional"] + r["sin_clasificar"], "comision": com}
+    return cache[k]
+
+
+def _parte(con, cfg, d0, d1, cache, hoy):
+    """Días sueltos de un mes: costo por recetas, sueldos y gastos prorrateados, comisión con la tasa y la merma del mes prorrateada."""
+    iva = cfg["empresa"]["iva"]
+    a, b = d0.isoformat(), d1.isoformat()
+    neto = round(con.execute("SELECT COALESCE(SUM(bruto),0) FROM venta_hora WHERE fecha BETWEEN ? AND ?", (a, b)).fetchone()[0] / (1 + iva))
+    c = F.costo_vendido(con, a, b, cfg)
+    cv, cv_est, vp = c["total"] - c["estimado"], c["estimado"], c["venta_productos"]
+    if vp and neto and abs(vp - neto) / neto > 0.02:      # productos no cargados para todo el rango
+        cv, cv_est = cv * neto / vp, cv_est * neto / vp
+    tarj = _tarjetas(con, a, b)
+    tasa = F.tasa_tarjetas(con, cfg)
+    comision = round(tarj["debito"] * tasa["debito"] / 100 + tarj["credito"] * tasa["credito"] / 100) if tasa else 0
+    from .stock import merma_anotada, merma_mes
+    p = d0.strftime("%Y-%m")
+    f = _fraccion(p, d0, d1)
+    pe, go = _gastos_mes(con, cfg, p, cache, hoy)
+    merma = round((merma_mes(con, p, cfg) + merma_anotada(con, p, cfg)) * f)
+    return {"costo_venta": round(cv + cv_est) + merma, "estimado": round(cv_est), "merma": merma,
+            "sueldos": round(pe * f), "gastos": round(go * f) + comision, "comision": comision}
+
+
 def resultado(con, cfg, d0, d1, cache=None, hoy=None):
     cache = {} if cache is None else cache
     hoy = hoy or date.today().strftime("%Y-%m")
@@ -90,38 +152,35 @@ def resultado(con, cfg, d0, d1, cache=None, hoy=None):
     v = con.execute("SELECT COALESCE(SUM(bruto),0) b, COALESCE(SUM(tickets),0) t, COUNT(DISTINCT fecha) d "
                     "FROM venta_hora WHERE fecha BETWEEN ? AND ?", (a, b)).fetchone()
     neto = round(v["b"] / (1 + iva))
-    c = F.costo_vendido(con, a, b, cfg)
-    cv, cv_est, vp = c["total"] - c["estimado"], c["estimado"], c["venta_productos"]
-    if vp and neto and abs(vp - neto) / neto > 0.02:      # productos no cargados para todo el rango
-        cv, cv_est = cv * neto / vp, cv_est * neto / vp
-    costo_venta = round(cv + cv_est)
-    # comisión de tarjetas
-    tarj = {"debito": 0, "credito": 0}
-    for r in con.execute("SELECT medio, SUM(bruto) b FROM venta_medio_pago WHERE fecha BETWEEN ? AND ? GROUP BY medio", (a, b)):
-        m = r["medio"].lower()
-        if "tarj" in m or "débito" in m or "crédito" in m:
-            tarj["credito" if "cr" in m else "debito"] += r["b"]
-    tasa = F.tasa_tarjetas(con, cfg)
-    comision = round(tarj["debito"] * tasa["debito"] / 100 + tarj["credito"] * tasa["credito"] / 100) if tasa else 0
-    sueldos = gastos = 0.0
+    tot = {"costo_venta": 0, "estimado": 0, "merma": 0, "sueldos": 0, "gastos": 0, "comision": 0}
+    exacto = True
     for p in _meses(d0, d1):
-        f = _fraccion(p, d0, d1)
-        pe, go = _gastos_mes(con, cfg, p, cache, hoy)
-        sueldos, gastos = sueldos + pe * f, gastos + go * f
-    sueldos, gastos = round(sueldos), round(gastos + comision)
+        ini, fin = date.fromisoformat(p + "-01"), date.fromisoformat(F.fin_de_mes(p))
+        x0, x1 = max(d0, ini), min(d1, fin)
+        cerrado = fin.strftime("%Y-%m") < hoy
+        completo = x0 == ini and x1 == fin and cerrado
+        exacto = exacto and completo
+        parte = _mes_completo(con, cfg, p, cache) if completo else _parte(con, cfg, x0, x1, cache, hoy)
+        for k in tot:
+            tot[k] += parte[k]
+    costo_venta, sueldos, gastos = tot["costo_venta"], tot["sueldos"], tot["gastos"]
     margen = neto - costo_venta
     ganancia = margen - sueldos - gastos
     compras = con.execute("SELECT COALESCE(SUM(CASE WHEN tipo_doc=61 THEN -c.neto ELSE c.neto END),0) FROM compra c "
                           "JOIN proveedor p ON p.rut=c.rut WHERE c.fecha_doc BETWEEN ? AND ? AND p.categoria IN (%s)"
                           % ",".join("'%s'" % k for k, g in F.CATEGORIAS.items() if g == "costo_venta"), (a, b)).fetchone()[0]
     pct = lambda x: round(100 * x / neto, 1) if neto else None
+    desc = F.descuentos(con, a, b)
+    cv_est = tot["estimado"]
     return {"desde": d0, "hasta": d1, "bruto": v["b"], "neto": neto, "tickets": v["t"], "dias": v["d"],
-            "descuentos": F.descuentos(con, a, b),
+            "descuentos": desc,
             # promedio por venta como lo calcula FUDO: ventas brutas (antes de descuentos) / cantidad de ventas
-            "ticket": round((v["b"] + F.descuentos(con, a, b)) / v["t"]) if v["t"] else 0, "costo_venta": costo_venta,
-            "costo_estimado": round(cv_est), "cobertura": round(100 * (1 - cv_est / (cv + cv_est)), 0) if cv + cv_est else 0,
-            "margen": margen, "margen_pct": pct(margen), "sueldos": sueldos, "gastos": gastos, "comision": comision,
-            "ganancia": ganancia, "ganancia_pct": pct(ganancia), "compras_insumos": compras, "tarjetas": tarj}
+            "ticket": round((v["b"] + desc) / v["t"]) if v["t"] else 0, "costo_venta": costo_venta,
+            "costo_estimado": cv_est, "merma": tot["merma"],
+            "cobertura": round(100 * (1 - cv_est / costo_venta), 0) if costo_venta else 0,
+            "margen": margen, "margen_pct": pct(margen), "sueldos": sueldos, "gastos": gastos, "comision": tot["comision"],
+            "gasto_total": costo_venta + sueldos + gastos, "mes_cerrado": exacto,
+            "ganancia": ganancia, "ganancia_pct": pct(ganancia), "compras_insumos": compras, "tarjetas": _tarjetas(con, a, b)}
 
 
 def ventas_diarias(con, cfg, d0, d1):

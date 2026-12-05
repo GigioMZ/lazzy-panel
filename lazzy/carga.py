@@ -87,7 +87,7 @@ def vista_previa(con, nombre, ruta):
         nuevos = sorted(prods - antes)
         lineas = [f"Del {_fmt(a)} al {_fmt(b)}: {u:,.0f} unidades de {len(prods)} productos, {clp(tot)} con IVA.".replace(",", ".", 1)]
         if nuevos:
-            lineas.append("Productos que aparecen por primera vez (entran a Productos → Cambios): " + ", ".join(nuevos[:8]) + ("…" if len(nuevos) > 8 else ""))
+            lineas.append("Productos que aparecen por primera vez (entran al Historial de cambios): " + ", ".join(nuevos[:8]) + ("…" if len(nuevos) > 8 else ""))
         v = con.execute("SELECT COALESCE(SUM(bruto),0) FROM venta_hora WHERE fecha BETWEEN ? AND ?", (a, b)).fetchone()[0]
         if v and abs(v - tot) > v * 0.03:
             lineas.append(f"Ojo: en esas fechas las ventas de FUDO suman {clp(v)} y los productos {clp(tot)}. Revisa que ambos reportes tengan las mismas fechas.")
@@ -99,7 +99,7 @@ def vista_previa(con, nombre, ruta):
     sin = [x for x in sin if not con.execute("SELECT 1 FROM compra c JOIN proveedor p ON p.rut=c.rut WHERE c.razon_social=?", (x,)).fetchone()]
     lineas = [f"Compras de {per}: {n} documentos, {clp(neto)} sin IVA.", f"{n - ya} nuevos, {ya} ya estaban (se actualizan sin duplicar)."]
     if sin:
-        lineas.append("Proveedores sin categoría: " + ", ".join(sin[:6]) + ". Se clasifican después en Facturas y proveedores.")
+        lineas.append("Proveedores sin categoría: " + ", ".join(sin[:6]) + ". Se clasifican después en Compras → Proveedores y facturas.")
     return {"tipo": t, "nombre": nombre, "titulo": "Compras del SII", "lineas": lineas, "ok": True}
 
 
@@ -136,3 +136,37 @@ def calendario(con, hoy=None, semanas=8):
                       "transbank": bool(con.execute("SELECT 1 FROM compra WHERE fecha_doc >= ? AND fecha_doc < ? AND razon_social LIKE '%TRANSBANK%'", (a, b)).fetchone()),
                       "f29": bool(con.execute("SELECT 1 FROM f29 WHERE periodo=?", (per,)).fetchone())})
     return {"semanas": filas, "meses": meses}
+
+
+def archivos(con, hoy=None):
+    """Qué subir, cada cuánto y si está al día. Mientras no esté la API de FUDO, esto es lo que alimenta el panel."""
+    hoy = hoy or date.today()
+    domingo = hoy - timedelta(days=hoy.weekday() + 1)
+    ant = (hoy.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    uv = con.execute("SELECT MAX(fecha) FROM venta_hora").fetchone()[0]
+    up = con.execute("SELECT MAX(fecha) FROM venta_producto").fetchone()[0]
+    st = con.execute("SELECT MAX(fecha) FROM stock_conteo WHERE origen='archivo'").fetchone()[0]
+    sii = con.execute("SELECT 1 FROM compra WHERE periodo=? AND origen='sii'", (ant,)).fetchone()
+    ult_sii = con.execute("SELECT MAX(periodo) FROM compra WHERE origen='sii'").fetchone()[0]
+    f29 = con.execute("SELECT MAX(periodo) FROM f29").fetchone()[0]
+    bot = con.execute("SELECT MAX(fecha_doc) FROM compra WHERE origen='bot'").fetchone()[0]
+    d = lambda f: f"{int(f[8:10])}/{int(f[5:7])}" if f else "nunca"
+    dias = lambda f: (hoy - date.fromisoformat(f)).days if f else 999
+    from .iva import fecha_pago
+    pago = fecha_pago(ant)
+    from .insights import mes_largo
+    return [
+        {"que": "Ventas de FUDO", "cuando": "Cada lunes", "quien": "Guille", "donde": "FUDO → Reportes → Ventas, del día 1 del mes al domingo, exportar a Excel",
+         "ultimo": f"hasta el {d(uv)}", "ok": bool(uv and uv >= domingo.isoformat())},
+        {"que": "Productos de FUDO", "cuando": "Cada lunes", "quien": "Guille", "donde": "FUDO → Reportes → Productos, las mismas fechas, exportar a Excel",
+         "ultimo": f"hasta el {d(up)}", "ok": bool(up and up >= domingo.isoformat())},
+        {"que": "Stock de FUDO", "cuando": "Cada lunes y el último día del mes", "quien": "Guille", "donde": "Exportar el stock en FUDO (baja como ZIP) y subir el ZIP tal cual",
+         "ultimo": f"el {d(st)}", "ok": dias(st) <= 8},
+        {"que": f"Compras del SII de {mes_largo(ant)}", "cuando": "Los primeros 5 días del mes", "quien": "Guille",
+         "donde": "sii.cl → Registro de Compras y Ventas → Compras → Descargar detalles (CSV)",
+         "ultimo": mes_largo(ult_sii) if ult_sii else "nunca", "ok": True if sii else (None if hoy.day <= 5 else False)},
+        {"que": f"F29 de {mes_largo(ant)} (PDF)", "cuando": f"Al pagarlo, antes del {pago.day}/{pago.month}", "quien": "Guille", "donde": "Mandarle el PDF al bot",
+         "ultimo": mes_largo(f29) if f29 else "nunca", "ok": True if f29 and f29 >= ant else (None if hoy <= pago else False)},
+        {"que": "Facturas de proveedores, luz y agua", "cuando": "Apenas llegan", "quien": "Javi", "donde": "Mandarle la foto o el PDF al bot",
+         "ultimo": f"el {d(bot)}", "ok": dias(bot) <= 7},
+    ]

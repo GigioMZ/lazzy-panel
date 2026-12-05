@@ -85,9 +85,15 @@ def proveedor_de(con):
 
 def proveedores(con):
     """Proveedores que venden productos del stock (para elegir a mano)."""
-    return [(r[0], nombre_prov(con, r[0])) for r in con.execute(
-        "SELECT DISTINCT c.rut FROM compra c WHERE c.rut IN (SELECT rut FROM proveedor WHERE categoria IN ('pasteleria','sandwiches')) "
-        "OR c.rut IN (SELECT rut FROM vinculo WHERE tipo='producto') ORDER BY 1")]
+    vistos, out = set(), []
+    for r in con.execute(
+            "SELECT c.rut, COUNT(*) n FROM compra c WHERE c.rut IN (SELECT rut FROM proveedor WHERE categoria IN ('pasteleria','sandwiches')) "
+            "OR c.rut IN (SELECT rut FROM vinculo WHERE tipo='producto') GROUP BY c.rut ORDER BY n DESC"):
+        n = nombre_prov(con, r[0])
+        if n.lower() not in vistos:       # mismo proveedor con dos RUT o dos escrituras: una sola opción
+            vistos.add(n.lower())
+            out.append((r[0], n))
+    return sorted(out, key=lambda x: x[1].lower())
 
 
 def sugerido(con, cfg, hoy=None):

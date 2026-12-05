@@ -31,7 +31,7 @@
 {% set mx = (rend.semana|map(attribute='prom')|max) if rend.semana else 0 %}<div class="barras-dia">{% for d in rend.semana %}<div><span>{{d.dia}}</span><i style="width:{{ (100*d.prom/mx)|round if mx else 0 }}%"></i><b>{{d.prom|string|replace('.', ',')}}</b></div>{% endfor %}</div>
 {% if rend.merma %}<p style="margin-top:12px"><b>Merma anotada:</b> {{rend.merma}} unidades{% if rend.merma_valor %} ({{rend.merma_valor|clp}} al costo){% endif %}.</p>{% endif %}
 {% if rend.combos %}<p class="nota" style="margin-top:12px">Combos que lo incluyen: {{rend.combos|join(', ')}}.</p>{% endif %}
-{% if rend.eventos %}<h3 style="margin-top:14px">Cambios en el período</h3><ul class="lista-ev">{% for e in rend.eventos %}<li><b>{{e.fecha[8:10]}}/{{e.fecha[5:7]}}</b> {{e.titulo}}</li>{% endfor %}</ul><p class="nota"><a href="/seguimiento">Ver el efecto en Cambios</a></p>{% endif %}
+{% if rend.eventos %}<h3 style="margin-top:14px">Cambios en el período</h3><ul class="lista-ev">{% for e in rend.eventos %}<li><b>{{e.fecha[8:10]}}/{{e.fecha[5:7]}}</b> {{e.titulo}}</li>{% endfor %}</ul><p class="nota"><a href="/seguimiento">Ver el efecto en el Historial de cambios</a></p>{% endif %}
 </div></div></section>{% endif %}
 
 {% if costo is not none %}<section class="bloque"><h2>Probar otro precio</h2>

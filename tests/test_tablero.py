@@ -26,9 +26,13 @@ def test_semana_con_recetas_y_prorrateo():
     assert r["comision"] == 4760          # 2% de 238.000
     assert r["ganancia"] == 200000 - 60000 - 70000 - 4760
     assert T.anterior(date(2026, 11, 2), date(2026, 11, 8)) == (date(2026, 10, 26), date(2026, 11, 1))
-    p = T.presets(date(2027, 1, 3))       # domingo, cruzando el año
+    p = T.presets(date(2027, 1, 3), hoy=date(2027, 1, 3))       # domingo, cruzando el año
     assert p["semana_pasada"][1:] == (date(2026, 12, 21), date(2026, 12, 27))
-    assert p["mes_pasado"][1:] == (date(2026, 12, 1), date(2026, 12, 31)) and p["anio"][1] == date(2027, 1, 1)
+    assert p["m2026-12"] == ("Diciembre 2026", date(2026, 12, 1), date(2026, 12, 31)) and p["anio"][1] == date(2027, 1, 1)
+    # sin ventas del mes en curso, el primer mes es el anterior, con su nombre (nunca «mes pasado» mostrando otro mes)
+    p = T.presets(date(2026, 11, 30), hoy=date(2026, 12, 5))
+    assert list(p)[1:4] == ["m2026-11", "m2026-10", "m2026-09"] and p["m2026-11"][0] == "Noviembre"
+    assert T.periodo_clave("mes_pasado", p, date(2026, 12, 5))[1:] == (date(2026, 11, 1), date(2026, 11, 30))
     dias = T.ventas_diarias(con, cfg, date(2026, 11, 2), date(2026, 11, 8))
     assert len(dias) == 7 and dias[0]["etiqueta"] == "lun 2" and dias[0]["neto"] == 100000 and dias[6]["neto"] == 0
     assert len(T.agrupar(T.ventas_diarias(con, cfg, date(2026, 1, 1), date(2026, 11, 8)), 312)) == 11

@@ -1,30 +1,37 @@
-{% extends "base.html" %}{% block title %}Tablero{% endblock %}{% block main %}
+{% extends "base.html" %}{% block title %}Inicio{% endblock %}{% block main %}
 {% macro delta(v, invertir=false) %}{% if v is not none %}{% set bueno = (v >= 0) != invertir %}<span class="delta {{ 'sube' if bueno else 'baja' }}">{{ '▲' if v >= 0 else '▼' }} {{ v|abs|pct(0) }}</span>{% endif %}{% endmacro %}
-<div class="cab"><h1>Tablero</h1></div>
+<div class="cab"><h1>Inicio</h1></div>
 <div class="filtros" role="group" aria-label="Período">{% for k,(t,a,b) in pre.items() %}<a class="chip" href="/?p={{k}}" aria-pressed="{{ 'true' if k==clave else 'false' }}">{{t}}</a>{% endfor %}
 <form class="fila" style="margin-left:auto"><label>Desde <input type="date" name="desde" value="{{d0}}" max="{{ultimo}}"></label><label>hasta <input type="date" name="hasta" value="{{d1}}" max="{{ultimo}}"></label><button class="btn sec">Ver</button></form></div>
 <div class="filtros comparar" role="group" aria-label="Comparar con"><span class="nota">Comparar con</span><a class="chip" href="/?{{base_q}}" aria-pressed="{{'true' if cmp != 'anio' else 'false'}}">Período anterior</a><a class="chip" href="/?{{base_q}}&cmp=anio" aria-pressed="{{'true' if cmp == 'anio' else 'false'}}">Hace un año</a></div>
 <p class="sub">{{nombre}}: del {{d0.day}}/{{d0.month}} al {{d1.day}}/{{d1.month}}/{{d1.year}} ({{r.dias}} días con ventas). {% if sin_comparar %}No hay ventas cargadas de hace un año ({{a0.day}}/{{a0.month}}/{{a0.year}} al {{a1.day}}/{{a1.month}}/{{a1.year}}), así que no hay comparación.{% elif cmp == 'anio' %}Se compara con el mismo período hace un año, del {{a0.day}}/{{a0.month}}/{{a0.year}} al {{a1.day}}/{{a1.month}}/{{a1.year}}{{ ' (mismos días de la semana)' if n <= 45 }}.{% else %}Se compara con los {{n}} días anteriores, del {{a0.day}}/{{a0.month}} al {{a1.day}}/{{a1.month}}.{% endif %}{% if incompleto %} Ventas cargadas hasta el {{ultimo.day}}/{{ultimo.month}}.{% endif %}</p>
 
-<p class="veredicto" style="max-width:none">Vendiste {{r.neto|clp}}, te costó {{r.costo_venta|clp}} y te {{ 'quedaron' if r.ganancia >= 0 else 'faltaron' }} {{r.ganancia|abs|clp}}.</p>
-<p class="veredicto-det">Montos sin IVA. La ganancia es estimada: costo de lo vendido según la receta o la última factura de cada producto, y sueldos y gastos repartidos por día. {{ tip('ganancia_est') }}</p>
-
+<p class="veredicto" style="max-width:none">Vendiste {{r.neto|clp}}, gastaste {{r.gasto_total|clp}} y {{ 'ganaste' if r.ganancia >= 0 else 'perdiste' }} {{r.ganancia|abs|clp}}.</p>
+<p class="veredicto-det">Sin IVA. {% if r.mes_cerrado %}Igual que el Estado de resultados del mes.{% else %}Estimado: el mes todavía no cierra, así que sueldos y gastos se reparten por día.{% endif %} {{ tip('ganancia_est') }}</p>
+{% if r.neto and r.ganancia_pct is not none and r.ganancia_pct < 10 %}{% set pc = 100*r.costo_venta/r.neto %}<p class="aviso">Margen {{ 'en pérdida' if r.ganancia < 0 else 'delgado' }}: queda el {{r.ganancia_pct|pct(0)}} de la venta (sano: 10% o más). {% if pc > 35 %}Lo que más pesa es el costo de lo vendido, {{pc|pct(0)}} (sano: hasta 35%). <a href="/productos">Ver márgenes</a>{% else %}Lo que más pesa son sueldos y gastos, {{(100*(r.sueldos+r.gastos)/r.neto)|pct(0)}} de la venta.{% endif %}</p>{% endif %}
 {% if meta_mes %}{% set mm = meta_mes %}<div class="meta-tab"><div><b>Meta de venta de {{mm.per|mesl}}: {{mm.meta|clp}}</b>
 <span class="nota">Llevas {{mm.real|clp}} ({{mm.pct}}%){% if mm.rit %} con el {{mm.rit.avance}}% del mes. Al ritmo normal cierras en {{mm.rit.proy_venta|clp}}{% if mm.rit.proy_venta >= mm.meta %}: la cumples{% else %}: faltarían {{(mm.meta - mm.rit.proy_venta)|clp}}{% endif %}{% endif %}. <a href="/mes?periodo={{mm.per}}#metas">Ver metas</a></span></div>
 <div class="meta-barra grande"><span style="width:{{ [mm.pct, 100]|min }}%"></span>{% if mm.rit %}<i style="left:{{mm.rit.avance}}%" title="Parte del mes que pasó"></i>{% endif %}</div></div>{% endif %}
-<div class="tarjetas">
-<div class="tarjeta"><div class="t">Vendiste {{ tip('venta_neta') }}</div><div class="n">{{r.neto|clp}}</div><div class="d">{{ delta(var.neto) }} {{r.bruto|clp}} con IVA{% if r.descuentos %} («ventas netas» en FUDO): ventas brutas {{(r.bruto + r.descuentos)|clp}} menos {{r.descuentos|clp}} de descuentos{% endif %}</div>{{sparks.neto}}</div>
+<h2 class="fila-t">¿Cuánto vendimos? <span class="nota">con IVA, igual que en FUDO</span></h2>
+<div class="tarjetas cinco">
+<div class="tarjeta"><div class="t">Ventas brutas</div><div class="n">{{(r.bruto + r.descuentos)|clp}}</div><div class="d">antes de descuentos</div></div>
+<div class="tarjeta"><div class="t">Descuentos {{ tip('descuentos') }}</div><div class="n">{{ ('−' ~ (r.descuentos|clp)) if r.descuentos else '$0' }}</div><div class="d">fidelidad y vecinos</div></div>
+<div class="tarjeta fuerte"><div class="t">Ventas netas</div><div class="n">{{r.bruto|clp}}</div><div class="d">{{ delta(var.neto) }} lo cobrado</div></div>
+<div class="tarjeta"><div class="t">Cantidad de ventas</div><div class="n">{{r.tickets|num}}</div><div class="d">{{ delta(var.tickets) }}</div>{{sparks.tickets}}</div>
+<div class="tarjeta"><div class="t">Promedio por venta</div><div class="n">{{r.ticket|clp}}</div><div class="d">{{ delta(var.ticket) }}</div></div>
+</div>
+<h2 class="fila-t">¿Cuánto ganamos? <span class="nota">sin IVA</span></h2>
+<div class="tarjetas cuatro">
+<div class="tarjeta"><div class="t">Venta sin IVA {{ tip('venta_neta') }}</div><div class="n">{{r.neto|clp}}</div><div class="d">{{ delta(var.neto) }}</div>{{sparks.neto}}</div>
 <div class="tarjeta"><div class="t">Costo de lo vendido {{ tip('costo_vendido') }}</div><div class="n">{{r.costo_venta|clp}}</div><div class="d">{{ delta(var.costo_venta, true) }} {{ (100*r.costo_venta/r.neto)|pct(0) if r.neto }} de la venta</div>{{sparks.costo_venta}}</div>
-<div class="tarjeta"><div class="t">Margen bruto {{ tip('margen_periodo') }}</div><div class="n">{{r.margen|clp}}</div><div class="d">{{ delta(var.margen) }} {{r.margen_pct|pct(0)}} de la venta</div>{{sparks.margen}}</div>
-<div class="tarjeta"><div class="t">Sueldos y gastos {{ tip('sueldos_gastos') }}</div><div class="n">{{(r.sueldos+r.gastos)|clp}}</div><div class="d">sueldos {{r.sueldos|clp}}, local y tarjetas {{r.gastos|clp}}</div>{{sparks.sueldos_gastos}}</div>
-<div class="tarjeta fuerte"><div class="t">Ganancia estimada {{ tip('ganancia_est') }}</div><div class="n {{ 'malo' if r.ganancia < 0 }}">{{r.ganancia|clp}}</div><div class="d">{{ delta(var.ganancia) }} {{r.ganancia_pct|pct(0)}} de la venta</div>{{sparks.ganancia}}</div>
-<div class="tarjeta"><div class="t">Ventas {{ tip('ventas_n') }}</div><div class="n">{{r.tickets|num}}</div><div class="d">{{ delta(var.tickets) }} promedio {{r.ticket|clp}} con IVA {{ delta(var.ticket) }}</div>{{sparks.tickets}}</div>
+<div class="tarjeta"><div class="t">Sueldos y gastos {{ tip('sueldos_gastos') }}</div><div class="n">{{(r.sueldos+r.gastos)|clp}}</div><div class="d">{{ (100*(r.sueldos+r.gastos)/r.neto)|pct(0) if r.neto }} de la venta</div>{{sparks.sueldos_gastos}}</div>
+<div class="tarjeta fuerte"><div class="t">{{ 'Ganancia' if r.mes_cerrado else 'Ganancia estimada' }} {{ tip('ganancia_est') }}</div><div class="n {{ 'malo' if r.ganancia < 0 }}">{{r.ganancia|clp}}</div><div class="d">{{ delta(var.ganancia) }} {{r.ganancia_pct|pct(0)}} de la venta</div>{{sparks.ganancia}}</div>
 </div>
 <p class="nota">La línea de cada tarjeta muestra las últimas 12 semanas, desde la del {{sem_desde}}.</p>
 
 <section class="bloque dos">
 <div class="panel"><h2>De la venta a la ganancia {{ tip('cascada') }}</h2><div class="grafico"><canvas id="g-cascada" role="img" aria-label="Venta, costos y ganancia del período"></canvas></div></div>
-<div class="panel"><h2>¿En qué se fue cada $1.000?</h2><div class="dona"><div class="grafico chico"><canvas id="g-mil" role="img" aria-label="Reparto de cada mil pesos vendidos"></canvas><div class="centro"><b id="c-mil"></b><span>de ganancia</span></div></div><ul class="ley" id="l-mil"></ul></div></div>
+<div class="panel"><h2>¿En qué se fue la venta?</h2><div class="dona"><div class="grafico chico"><canvas id="g-mil" role="img" aria-label="Reparto de cada mil pesos vendidos"></canvas><div class="centro"><b id="c-mil"></b><span>de ganancia</span></div></div><ul class="ley" id="l-mil"></ul></div></div>
 </section>
 
 <section class="bloque panel"><h2>Ventas por {{ 'día' if n <= 45 else ('semana' if n <= 200 else 'mes') }}</h2><p class="sub">Sin IVA. Las barras son este período; la línea, el período anterior.</p>
@@ -59,7 +66,7 @@ function dona(id, items, centro, extra){
 // cada $1.000
 const [neto,cv,su,ga,gan]=D.cascada, m=v=>neto?Math.round(1000*v/neto):0;
 dona('g-mil',[{n:'Costo de lo vendido',v:cv,c:PAL[0]},{n:'Sueldos',v:su,c:PAL[1]},{n:'Local y tarjetas',v:ga,c:PAL[3]},{n:gan>=0?'Ganancia':'Pérdida',v:Math.abs(gan),c:gan>=0?PAL[2]:PAL[4]}].filter(x=>x.v>0),
-  ()=>'$'+m(gan), x=>'$'+m(x.v));
+  ()=>(neto?Math.round(100*gan/neto):0)+'%', x=>LZ.clp(x.v));
 dona('g-cat',D.cat.map(x=>({n:x.nombre.replace('C/','con ').replace('S/','sin ').replace('Pasteleria','Pastelería'),v:x.neto})),t=>LZ.clp(t));
 dona('g-med',D.medios.map(x=>({n:x.nombre,v:x.bruto})),t=>LZ.clp(t));
 // cascada

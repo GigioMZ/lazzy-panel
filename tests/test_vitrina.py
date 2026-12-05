@@ -104,7 +104,7 @@ def test_pagina_de_stock_con_vitrina_pedido_y_ajustes(tmp_path):
     ST.guardar(con, [{"producto": "Latte", "cantidad": 3, "minimo": 5}], date.today().isoformat(), date.today().isoformat())
     VT.registrar(con, "Latte", 2)
     t = c.get("/stock").text
-    assert "Qué hay hoy" in t and "Pedido sugerido" not in t and 'aria-current="page" class="on">Qué hay' in t
+    assert "<h2>Hoy</h2>" in t and "Pedido sugerido" not in t and 'aria-current="page" class="on">Inventario' in t
     assert "En vitrina" in c.get("/stock?v=vitrina").text
     t = c.get("/stock?v=pedidos").text
     assert "Pedido sugerido" in t and "Ajustes del pedido" in t and 'class="on">Pedidos' in t

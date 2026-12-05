@@ -46,6 +46,8 @@ def import_fudo_productos(con, path):
         if not r or r[0] is None:
             continue
         k = (r[0].date().isoformat(), str(r[1]).strip(), str(r[3]).strip())
+        if k[2] in ("", "-", "None"):      # filas sin nombre de producto: su venta queda en «Leches vegetales y adicionales»
+            continue
         q, m = agg.get(k, (0, 0))
         agg[k] = (q + (r[4] or 0), m + (r[5] or 0))
     if agg:

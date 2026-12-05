@@ -202,7 +202,12 @@ def _m13(con):
     registrar_descuentos(con)
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13]
+def _m14(con):
+    """Filas de FUDO sin nombre de producto («-»): no son un producto de la carta."""
+    con.execute("DELETE FROM venta_producto WHERE TRIM(producto) IN ('', '-', 'None')")
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14]
 
 
 def migrar(con):
