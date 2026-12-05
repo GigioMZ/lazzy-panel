@@ -117,7 +117,8 @@ def resultado(con, cfg, d0, d1, cache=None, hoy=None):
     pct = lambda x: round(100 * x / neto, 1) if neto else None
     return {"desde": d0, "hasta": d1, "bruto": v["b"], "neto": neto, "tickets": v["t"], "dias": v["d"],
             "descuentos": F.descuentos(con, a, b),
-            "ticket": round(v["b"] / v["t"]) if v["t"] else 0, "costo_venta": costo_venta,
+            # promedio por venta como lo calcula FUDO: ventas brutas (antes de descuentos) / cantidad de ventas
+            "ticket": round((v["b"] + F.descuentos(con, a, b)) / v["t"]) if v["t"] else 0, "costo_venta": costo_venta,
             "costo_estimado": round(cv_est), "cobertura": round(100 * (1 - cv_est / (cv + cv_est)), 0) if cv + cv_est else 0,
             "margen": margen, "margen_pct": pct(margen), "sueldos": sueldos, "gastos": gastos, "comision": comision,
             "ganancia": ganancia, "ganancia_pct": pct(ganancia), "compras_insumos": compras, "tarjetas": tarj}

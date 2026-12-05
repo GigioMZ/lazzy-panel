@@ -222,7 +222,8 @@ def ventas_mes(con, periodo, iva):
         "FROM venta_hora WHERE fecha >= ? AND fecha < ?", mes_rango(periodo)).fetchone()
     neto = round(bruto / (1 + iva))
     return {"bruto": bruto, "neto": neto, "iva_debito": bruto - neto, "tickets": tickets,
-            "dias_abiertos": dias, "ticket_promedio": round(bruto / tickets) if tickets else 0}
+            "dias_abiertos": dias,      # promedio por venta como en FUDO: ventas brutas / cantidad
+            "ticket_promedio": round((bruto + descuentos(con, periodo + "-01", periodo + "-31")) / tickets) if tickets else 0}
 
 
 def compras_por_categoria(con, periodo, cfg):

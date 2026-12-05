@@ -570,7 +570,7 @@ def resumen_semana(con, hoy=None):
     ultimo = con.execute("SELECT MAX(fecha) FROM venta_hora").fetchone()[0]
     if a["b"] and ultimo and ultimo >= a1.isoformat():
         var = f" ({'+' if a['b'] >= b['b'] else ''}{100 * (a['b'] - b['b']) / b['b']:.0f}% vs la semana anterior)" if b["b"] else ""
-        lineas.append(f"Vendiste {clp(a['b'])} con IVA en {a['d']} días{var}. {a['t']} ventas, promedio {clp(round(a['b'] / a['t'])) if a['t'] else '—'}.")
+        lineas.append(f"Vendiste {clp(a['b'])} con IVA en {a['d']} días{var}. {a['t']} ventas, promedio {clp(round((a['b'] + F.descuentos(con, a0, a1)) / a['t'])) if a['t'] else '—'}.")
     else:
         lineas.append("Todavía no están las ventas completas de la semana pasada: mándame los Excel de FUDO (Ventas y Productos, desde el día 1 del mes).")
     est = A.estimacion(con, desde=lunes)
