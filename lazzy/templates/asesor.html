@@ -9,8 +9,9 @@
 <form method="post" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Pensando… (hasta 1 minuto)'"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="preguntar">
 <textarea name="pregunta" rows="3" required placeholder="Ej. ¿Conviene subir el latte a $3.790? ¿Qué pastel deberíamos dejar de pedir?" aria-label="Pregunta">{{pregunta}}</textarea>
 <div class="fila"><label class="marca"><input type="checkbox" name="fondo" value="1"> Pensarlo a fondo (modelo más potente, más caro)</label><button class="btn">Preguntar</button></div></form>
-{% if respuesta %}<div class="resp-as"><div class="resp-t">{{respuesta.texto}}</div>
-<p class="nota">{{'A fondo' if 'opus' in respuesta.modelo else 'Normal'}} · US${{('%.3f'|format(respuesta.usd))|replace('.',',')}}{% if respuesta.aviso %} · {{respuesta.aviso}}{% endif %}{% if props and props[0].estado == 'propuesta' %} · Si propuso algo, aparece abajo.{% endif %}</p></div>{% endif %}</section>
+{% if respuesta %}<form method="post" class="fila" style="margin-top:6px"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="nueva"><button class="btn sec mini">Nueva conversación</button><span class="nota" style="margin:0">Recuerda las últimas 3 preguntas de aquí para que puedas seguir el hilo.</span></form>{% endif %}
+{% if respuesta %}<div class="resp-as"><p class="nota" style="margin-top:0">Tú: {{respuesta.pregunta}}</p><div class="resp-t">{{respuesta.texto}}</div>
+<p class="nota">{% if respuesta.modelo %}{{'A fondo' if 'opus' in respuesta.modelo else 'Normal'}} · US${{('%.3f'|format(respuesta.usd))|replace('.',',')}}{% endif %}{% if respuesta.aviso %} · {{respuesta.aviso}}{% endif %}{% if props and props[0].estado == 'propuesta' %} · Si propuso algo, aparece abajo.{% endif %}</p></div>{% endif %}</section>
 
 <div class="bloque dos">
 <section><h2>Propuestas</h2>

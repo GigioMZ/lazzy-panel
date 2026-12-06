@@ -136,8 +136,15 @@ def test_pagina_asesor(tmp_path, monkeypatch):
     csrf = login(c)
     r = c.get("/asesor")
     assert r.status_code == 200 and "Pregúntale" in r.text and "Modo de prueba" in r.text
-    monkeypatch.setattr(AS, "preguntar", lambda con, q, **k: {"texto": "El latte deja 58%.", "usd": 0.02, "modelo": "claude-sonnet-5-5", "aviso": None, "propuestas": []})
+    def falso(con, q, chat_id=0, **k):
+        AS.guardar_msg(con, chat_id, "user", q)
+        AS.guardar_msg(con, chat_id, "assistant", "El latte deja 58%. " + "x" * 5000)      # largo: no cabe en la cookie
+        return {"texto": "El latte deja 58%.", "usd": 0.02, "modelo": "claude-sonnet-5-5", "aviso": None, "propuestas": []}
+    monkeypatch.setattr(AS, "preguntar", falso)
     c.post("/asesor", data={"csrf": csrf, "accion": "preguntar", "pregunta": "¿margen del latte?"})
-    assert "El latte deja 58%." in c.get("/asesor").text
+    t = c.get("/asesor").text
+    assert "El latte deja 58%." in t and "Tú: ¿margen del latte?" in t
+    c.post("/asesor", data={"csrf": csrf, "accion": "nueva"})
+    assert "El latte deja 58%." not in c.get("/asesor").text
     c.post("/asesor", data={"csrf": csrf, "accion": "ajustes", "tope": "30"})
     assert AS.tope(con) == 30 and "Activo" in c.get("/asesor").text

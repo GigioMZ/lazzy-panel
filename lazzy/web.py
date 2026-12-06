@@ -1292,6 +1292,20 @@ async def ficha_post(request: Request):
     return RedirectResponse("/ficha", 303)
 
 
+PANEL_CHAT = -1      # conversación del panel (tiene memoria propia, como un chat más)
+
+
+def _ultima_respuesta(con, extra):
+    """La última pregunta y respuesta hecha desde el panel, si es de la última hora."""
+    rows = con.execute("SELECT rol, texto, creado FROM asesor_msg WHERE chat_id=? ORDER BY id DESC LIMIT 2", (PANEL_CHAT,)).fetchall()
+    if len(rows) < 2 or rows[0]["rol"] != "assistant":
+        return None
+    from datetime import datetime as _dt
+    if (_dt.now() - _dt.fromisoformat(rows[0]["creado"])).total_seconds() > 3600:
+        return None
+    return {"pregunta": rows[1]["texto"], "texto": rows[0]["texto"], **(extra or {})}
+
+
 @app.get("/asesor", response_class=HTMLResponse)
 def asesor_page(request: Request):
     user(request)
@@ -1304,7 +1318,7 @@ def asesor_page(request: Request):
     return page(request, "asesor.html", informe=dict(inf) if inf else None, props=props, uso=AS.resumen_uso(con),
                 sombra=par.get("asesor_sombra", "1") == "1", grupo=bool(par.get("asesor_grupo")), claves=claves.estado(),
                 aprendizajes=[dict(r) for r in con.execute("SELECT * FROM aprendizaje ORDER BY id DESC LIMIT 30")],
-                respuesta=request.session.pop("asesor_resp", None), pregunta=request.session.pop("asesor_preg", ""),
+                respuesta=_ultima_respuesta(con, request.session.pop("asesor_resp", None)), pregunta="",
                 msg=request.session.pop("msg", None), meses=K.MESES)
 
 
@@ -1317,10 +1331,10 @@ async def asesor_post(request: Request):
     u = request.session.get("user") or ""
     if acc == "preguntar" and str(f.get("pregunta") or "").strip():
         q = str(f["pregunta"]).strip()[:2000]
-        request.session["asesor_preg"] = q
         try:
-            r = AS.preguntar(con, q, usuario=u, modo="fondo" if f.get("fondo") else "normal", tipo="panel")
-            request.session["asesor_resp"] = {"texto": r["texto"], "usd": round(r["usd"], 3), "modelo": r["modelo"], "aviso": r["aviso"]}
+            r = AS.preguntar(con, q, chat_id=PANEL_CHAT, usuario=u, modo="fondo" if f.get("fondo") else "normal", tipo="panel")
+            # la respuesta queda en la base (la cookie de sesión no aguanta textos largos); aquí solo lo chico
+            request.session["asesor_resp"] = {"usd": round(r["usd"], 3), "modelo": r["modelo"], "aviso": r["aviso"]}
         except AS.ErrorAsesor as e:
             request.session["msg"] = str(e)
         except Exception:
@@ -1340,6 +1354,8 @@ async def asesor_post(request: Request):
             pass
         con.commit()
         request.session["msg"] = "Ajustes guardados."
+    elif acc == "nueva":
+        AS.olvidar(con, PANEL_CHAT)
     elif acc == "olvidar":
         con.execute("DELETE FROM aprendizaje WHERE id=?", (int(f["id"]),))
         con.commit()
