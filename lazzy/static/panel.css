@@ -425,3 +425,4 @@ details.plegado>summary{cursor:pointer;list-style:none}details.plegado>summary::
 .resp-t{white-space:pre-wrap;line-height:1.55}
 .acciones-as{margin-top:10px;gap:10px;align-items:center}.calif select{font-size:13px;padding:3px 6px}
 .marca{display:inline-flex;gap:8px;align-items:center;cursor:pointer}.marca input{min-height:0}
+.pregunta-as .fila .btn{margin-left:auto}
