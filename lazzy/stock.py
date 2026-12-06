@@ -197,14 +197,28 @@ def falta_ventas(con):
 
 
 def merma_mes(con, periodo, cfg):
-    """Valor de lo que faltó en los conteos de un mes (neto por producto; un sobrante no es ganancia)."""
+    """Valor de lo que faltó en los conteos de un mes.
+    Faltantes y sobrantes se compensan dentro de cada proveedor: una factura que junta productos («tartas veg/sg»,
+    «barras veganas») se vincula a uno solo, así que a uno le sobra lo que al otro le falta. Y un sobrante en un conteo
+    posterior recupera lo que ese proveedor tenía de faltante (llegó con fecha distinta a la factura): esa recuperación
+    resta merma en el mes en que se detecta. Un sobrante sin faltante previo no es ganancia."""
     if not con.execute("SELECT 1 FROM stock_conteo WHERE fecha LIKE ? LIMIT 1", (periodo + "%",)).fetchone():
         return 0
-    por = {}
+    grupo = {r["destino"]: r["rut"] for r in con.execute("SELECT destino, rut FROM vinculo WHERE tipo='producto'")}
+    por_fecha = {}
     for a in ajustes(con, cfg):
-        if a["fecha"][:7] == periodo and a["valor"] is not None and not a["pendiente"]:
-            por[a["producto"]] = por.get(a["producto"], 0) + a["valor"]
-    return -sum(v for v in por.values() if v < 0)
+        if a["valor"] is not None and not a["pendiente"]:
+            g = por_fecha.setdefault(a["fecha"], {})
+            k = grupo.get(a["producto"], a["producto"])
+            g[k] = g.get(k, 0) + a["valor"]
+    deficit, total = {}, 0
+    for f in sorted(por_fecha):
+        for k, v in por_fecha[f].items():
+            m = -v if v < 0 else -min(v, deficit.get(k, 0))
+            deficit[k] = deficit.get(k, 0) + m
+            if f[:7] == periodo:
+                total += m
+    return total
 
 
 def valor(con, cfg, fecha):

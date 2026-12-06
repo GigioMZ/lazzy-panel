@@ -149,3 +149,23 @@ def test_merma_espera_las_ventas_del_periodo_contado():
     assert ST.merma_mes(con, "2026-12", cfg) == 1000      # esperado 10-2-4 = 4, contado 3
     # el domingo cerrado no deja la merma pendiente
     assert not ST._faltan_dias("2026-12-05", "2026-12-06") and ST._faltan_dias("2026-12-05", "2026-12-07")
+
+
+def test_merma_compensa_productos_del_mismo_proveedor_y_recupera_despues():
+    from lazzy import stock as ST
+    con = connect(":memory:")
+    for p in ("Vegansito", "Barra"):
+        con.execute("INSERT INTO producto_costo VALUES (?,1000,'manual',NULL)", (p,))
+        con.execute("INSERT INTO vinculo VALUES ('9-9',?,'producto',?,1)", (p.lower(), p))
+    con.execute("INSERT INTO vinculo VALUES ('8-8','galleta','producto','Galleta',1)")
+    con.execute("INSERT INTO producto_costo VALUES ('Galleta',1000,'manual',NULL)")
+    con.execute("INSERT INTO venta_producto VALUES ('2026-12-20','Pastelería','Galleta',1,2000)")
+    conteo = lambda f, v, b, g: ST.guardar(con, [{"producto": "Vegansito", "cantidad": v}, {"producto": "Barra", "cantidad": b},
+                                                 {"producto": "Galleta", "cantidad": g}], fecha=f, corte=f)
+    conteo("2026-11-01", 10, 10, 5)
+    conteo("2026-11-20", 7, 13, 5)      # se cruzaron 3 y 3: no es merma
+    conteo("2026-11-27", 4, 13, 5)      # faltan 3 vegansitos
+    conteo("2026-12-04", 6, 13, 5)      # aparecen 2: se recuperan
+    cfg = F.load_cfg(con)
+    assert ST.merma_mes(con, "2026-11", cfg) == 3000
+    assert ST.merma_mes(con, "2026-12", cfg) == -2000

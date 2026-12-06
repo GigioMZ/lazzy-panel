@@ -237,10 +237,28 @@ def compras_por_categoria(con, periodo, cfg):
         out[cat] += monto
         if cat == "sin_clasificar":
             detalle_sin.append((r["razon_social"], r["rut"], monto))
-    for r in con.execute("SELECT categoria, SUM(neto) n FROM gasto_manual WHERE fecha >= ? AND fecha < ? "
-                         "GROUP BY categoria", mes_rango(periodo)):
-        out[r["categoria"]] += r["n"]
+    for r in manuales(con, periodo, prov):
+        out[r["categoria"]] += r["neto"]
     return dict(out), detalle_sin
+
+
+def manuales(con, periodo, prov=None):
+    """Gastos sin factura del mes (mandados al bot), sin los que repiten una factura del SII: misma categoría, mismo
+    mes y monto parecido (±25%). Pasa con el internet: Javi manda la cuenta y la factura de Entel llega igual."""
+    if prov is None:
+        prov = {r["rut"]: r["categoria"] for r in con.execute("SELECT rut, categoria FROM proveedor") if r["categoria"]}
+    rango = mes_rango(periodo)
+    facturas = [((r["categoria"] or prov.get(r["rut"])), r["neto"] + r["exento"]) for r in con.execute(
+        "SELECT * FROM compra WHERE fecha_doc >= ? AND fecha_doc < ? AND tipo_doc <> 61", rango)]
+    out = []
+    for r in con.execute("SELECT * FROM gasto_manual WHERE fecha >= ? AND fecha < ? ORDER BY fecha", rango):
+        i = next((i for i, (c, m) in enumerate(facturas)
+                  if c == r["categoria"] and m and r["neto"] and abs(r["neto"] - m) <= 0.25 * max(r["neto"], m)), None)
+        if i is None:
+            out.append(dict(r))
+        else:
+            facturas.pop(i)
+    return out
 
 
 def costos_fijos(cfg, periodo, reales=()):
@@ -259,8 +277,7 @@ def iva_mes(con, periodo, cfg):
     v = ventas_mes(con, periodo, cfg["empresa"]["iva"])
     credito = sum(_sign(r["tipo_doc"]) * r["iva_rec"]
                   for r in con.execute("SELECT tipo_doc, iva_rec FROM compra WHERE periodo=?", (periodo,)))
-    credito += con.execute("SELECT COALESCE(SUM(iva_rec),0) FROM gasto_manual WHERE fecha >= ? AND fecha < ?",
-                           mes_rango(periodo)).fetchone()[0]
+    credito += sum(r["iva_rec"] or 0 for r in manuales(con, periodo, cfg["proveedores"]))
     ppm = round(v["neto"] * cfg["empresa"].get("ppm_tasa", 0))
     return {"debito": v["iva_debito"], "credito": credito, "iva_a_pagar": v["iva_debito"] - credito,
             "ppm": ppm, "f29_estimado": max(v["iva_debito"] - credito, 0) + ppm}
@@ -269,8 +286,7 @@ def iva_mes(con, periodo, cfg):
 def pnl_mes(con, periodo, cfg):
     v = ventas_mes(con, periodo, cfg["empresa"]["iva"])
     cats, sin = compras_por_categoria(con, periodo, cfg)
-    reales = {r[0] for r in con.execute("SELECT DISTINCT categoria FROM gasto_manual WHERE fecha >= ? AND fecha < ?",
-                                         mes_rango(periodo))}
+    reales = {r["categoria"] for r in manuales(con, periodo, cfg["proveedores"])}
     for k, m in costos_fijos(cfg, periodo, reales).items():
         cats[k] = cats.get(k, 0) + m
     com = comision_mes(con, periodo, cfg)

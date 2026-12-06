@@ -78,7 +78,7 @@ def detalle(con, cfg, periodo):
         out[cat].append({"fecha": r["fecha_doc"], "nombre": alias.get(r["rut"]) or r["razon_social"], "rut": r["rut"],
                          "doc": ("Nota de crédito " if r["tipo_doc"] == 61 else "Factura ") + str(r["folio"]), "monto": monto})
     reales = set()
-    for r in con.execute("SELECT * FROM gasto_manual WHERE fecha >= ? AND fecha < ? ORDER BY fecha", mes_rango(periodo)):
+    for r in F.manuales(con, periodo, prov):
         reales.add(r["categoria"])
         out[r["categoria"]].append({"fecha": r["fecha"], "nombre": r["descripcion"], "doc": "Sin factura", "monto": r["neto"]})
     for c in cfg.get("costo_fijo", []):
@@ -142,8 +142,9 @@ def caja(con, cfg, periodo):
     entra = p["ventas"]["bruto"]
     compras = con.execute("SELECT COALESCE(SUM(CASE WHEN tipo_doc=61 THEN -total ELSE total END),0) FROM compra "
                           "WHERE fecha_doc >= ? AND fecha_doc < ?", (a, b)).fetchone()[0]
-    sin_factura = con.execute("SELECT COALESCE(SUM(neto),0) FROM gasto_manual WHERE fecha >= ? AND fecha < ?", (a, b)).fetchone()[0]
-    reales = {r[0] for r in con.execute("SELECT DISTINCT categoria FROM gasto_manual WHERE fecha >= ? AND fecha < ?", (a, b))}
+    man = F.manuales(con, periodo, cfg["proveedores"])
+    sin_factura = sum(r["neto"] for r in man)
+    reales = {r["categoria"] for r in man}
     fijos = sum(F.costos_fijos(cfg, periodo, reales).values())
     ant = menos(periodo, 1)
     f29 = con.execute("SELECT total FROM f29 WHERE periodo=?", (ant,)).fetchone()

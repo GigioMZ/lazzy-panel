@@ -44,7 +44,7 @@
 <p style="margin-top:14px"><button class="btn">Guardar ajustes</button></p></form>
 {% else %}
 <div class="tarjetas"><div class="tarjeta"><div class="t">Stock a costo</div><div class="n">{{valor|clp}}</div><div class="d">sin IVA, productos con costo cargado</div></div>
-<div class="tarjeta"><div class="t">Merma de {{mes|mesl}} {{tip('merma')}}</div><div class="n">{{merma|clp}}</div><div class="d">{% if falta_ventas %}faltan ventas de FUDO hasta el {{falta_ventas[8:10]}}/{{falta_ventas[5:7]}} para calcular la del último stock{% else %}se resta de la utilidad del mes{% endif %}</div></div>
+<div class="tarjeta"><div class="t">Merma de {{mes|mesl}} {{tip('merma')}}</div><div class="n">{{merma|clp}}</div><div class="d">{% if falta_ventas %}faltan ventas de FUDO hasta el {{falta_ventas[8:10]}}/{{falta_ventas[5:7]}} para calcular la del último stock{% elif merma < 0 %}recuperado: apareció lo que faltaba antes{% else %}se resta de la utilidad del mes{% endif %}</div></div>
 <div class="tarjeta"><div class="t">Último stock subido</div><div class="n">{{ultimo[8:10]}}-{{ultimo[5:7]}}</div><div class="d">hace {{dias}} día{{'s' if dias != 1}}{% if dias > 10 %}. Conviene subirlo de nuevo{% endif %}</div></div></div>
 
 {% if sug %}<form class="panel bloque" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="vincular">
@@ -73,7 +73,7 @@
 <td><form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="borrar_llegada"><input type="hidden" name="id" value="{{e.id}}"><button class="btn sec mini">Borrar</button></form></td></tr>{% endfor %}</table></div>{% endif %}</section>
 <section class="bloque"><h2>Diferencias al contar</h2>
 {% if falta_ventas %}<p class="aviso">El último stock llega hasta el {{falta_ventas[8:10]}}/{{falta_ventas[5:7]}}, pero las ventas de FUDO están cargadas solo hasta el {{ventas_hasta[8:10] if ventas_hasta else '—'}}/{{ventas_hasta[5:7] if ventas_hasta else ''}}. Sube las ventas y productos de FUDO hasta ese día para calcular la merma; mientras tanto no se resta nada.</p>{% endif %}
-{% if ajustes %}<p class="sub">Cada vez que subieron el stock, lo que el panel esperaba contra lo que había. Si falta, es merma; si sobra, llegó algo sin factura vinculada o se contó de más.</p>
+{% if ajustes %}<p class="sub">Cada vez que subieron el stock, lo que el panel esperaba contra lo que había. Si falta, es merma; si sobra, llegó algo sin factura vinculada o se contó de más. En la merma del mes, lo que le falta a un producto se compensa con lo que le sobra a otro del mismo proveedor (las facturas juntan productos), y un sobrante posterior recupera un faltante anterior.</p>
 <div class="tabla"><table><tr><th>Fecha</th><th class="l">Producto</th><th>Había</th><th>Llegó</th><th>Se vendió</th><th>Esperado</th><th>Contado</th><th>Diferencia</th><th>Valor</th></tr>
 {% for a in ajustes %}<tr><td>{{a.fecha[8:10]}}-{{a.fecha[5:7]}}</td><td class="l">{{a.producto}}</td><td>{{a.antes|round|int}}</td><td>{{a.entradas|round|int}}</td><td>{{a.ventas|round|int}}</td><td>{{a.esperado|round|int}}</td><td>{{a.contado|round|int}}</td>
 <td><span class="delta {{'baja' if a.dif < 0 else 'sube'}}">{{'+' if a.dif > 0}}{{a.dif|round|int}}</span></td><td>{{a.valor|clp if a.valor is not none else '—'}}</td></tr>{% endfor %}</table></div>
