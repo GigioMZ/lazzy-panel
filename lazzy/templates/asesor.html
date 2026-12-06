@@ -10,7 +10,7 @@
 <textarea name="pregunta" rows="3" required placeholder="Ej. ¿Conviene subir el latte a $3.790? ¿Qué pastel deberíamos dejar de pedir?" aria-label="Pregunta">{{pregunta}}</textarea>
 <div class="fila"><label class="marca"><input type="checkbox" name="fondo" value="1"> Pensarlo a fondo (modelo más potente, más caro)</label><button class="btn">Preguntar</button></div></form>
 {% if respuesta %}<div class="resp-as"><div class="resp-t">{{respuesta.texto}}</div>
-<p class="nota">{{'A fondo' if 'opus' in respuesta.modelo else 'Normal'}} · US${{'%.3f'|format(respuesta.usd)}}{% if respuesta.aviso %} · {{respuesta.aviso}}{% endif %}{% if props and props[0].estado == 'propuesta' %} · Si propuso algo, aparece abajo.{% endif %}</p></div>{% endif %}</section>
+<p class="nota">{{'A fondo' if 'opus' in respuesta.modelo else 'Normal'}} · US${{('%.3f'|format(respuesta.usd))|replace('.',',')}}{% if respuesta.aviso %} · {{respuesta.aviso}}{% endif %}{% if props and props[0].estado == 'propuesta' %} · Si propuso algo, aparece abajo.{% endif %}</p></div>{% endif %}</section>
 
 <div class="bloque dos">
 <section><h2>Propuestas</h2>
@@ -27,14 +27,14 @@
 <p class="nota">También quedan en la <a href="/bitacora">bitácora</a>. Las aprobadas pasan a «decidida» y se revisan en su fecha.</p></section>
 
 <section><h2>Último informe</h2>
-{% if informe %}<div class="informe-as"><p class="nota">Semana {{informe.semana[-2:]}} · {{informe.fecha[8:10]|int}} {{meses[informe.fecha[5:7]|int - 1]}} · US${{'%.2f'|format(informe.usd or 0)}}</p><div class="resp-t">{{informe.texto}}</div></div>
+{% if informe %}<div class="informe-as"><p class="nota">Semana {{informe.semana[-2:]}} · {{informe.fecha[8:10]|int}} {{meses[informe.fecha[5:7]|int - 1]}} · US${{('%.2f'|format(informe.usd or 0))|replace('.',',')}}</p><div class="resp-t">{{informe.texto}}</div></div>
 {% else %}<p class="nota">El primero sale el lunes, apenas estén las ventas de FUDO hasta el sábado (o a las 13:00 con lo que haya). Desde Telegram: /informe.</p>{% endif %}
 
 <h2 style="margin-top:28px">Gasto del mes</h2>
 {% set pct = (100 * uso.usd / uso.tope) if uso.tope else 0 %}
-<div class="tarjeta"><div class="t">Usado de US${{'%.0f'|format(uso.tope)}}</div><div class="n">US${{'%.2f'|format(uso.usd)}}</div>
+<div class="tarjeta"><div class="t">Usado de US${{('%.0f'|format(uso.tope))|replace('.',',')}}</div><div class="n">US${{('%.2f'|format(uso.usd))|replace('.',',')}}</div>
 <div class="ef-barra"><i class="{{'baja' if pct >= 80 else 'sube'}}" style="width:{{[pct, 100]|min|round(1)}}%"></i></div>
-<div class="d">{{uso.n}} consultas{% for t in uso.por_tipo %} · {{t.tipo}} {{t.n}} (US${{'%.2f'|format(t.usd or 0)}}){% endfor %}. Al llegar al tope responde con un modelo más simple, no se apaga.</div></div>
+<div class="d">{{uso.n}} consultas{% for t in uso.por_tipo %} · {{t.tipo}} {{t.n}} (US${{('%.2f'|format(t.usd or 0))|replace('.',',')}}){% endfor %}. Al llegar al tope responde con un modelo más simple, no se apaga.</div></div>
 </section></div>
 
 <details class="plegado bloque"><summary><h2>Lo que el asesor recuerda</h2></summary>
