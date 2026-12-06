@@ -7,6 +7,7 @@ import httpx
 
 LAT, LON = -33.52, -70.59          # La Florida, Santiago
 TIPOS = {"propio": "Evento propio", "comercial": "Fecha comercial", "feriado": "Feriado", "hito": "Hito"}
+MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 
@@ -234,7 +235,7 @@ Descuentos: tarjeta de fidelidad de papel (50% en el 4° café y gratis el 8°, 
 Lo que se probó y no funcionó: delivery durante 2 años (casi no salían pedidos y costaba extra en FUDO). Foco solo en el local.
 Lo que funcionó: anuncios en la franja de 14:00 a 16:00 (la más floja) la subieron 43%; los sándwiches crecieron mucho al promocionarlos. El ticket es sensible a las alzas: el NY Roll vendió bastante menos después de subir.
 Picos y valles: de 18:00 a 21:00 es el peak natural; de 14:00 a 16:00, el valle.
-Marketing: Google Maps es lo que más trae gente (ranking ~2° en café de especialidad en La Florida). Instagram @lazzy_coffee (~5.700 seguidores) lo maneja Guille por eventos. Anuncios: $50.000 al mes. Agosto 2026 fue un mes viral por un TikTok de un cliente.
+Marketing: Google Maps es lo que más trae gente (ranking ~2° en café de especialidad en La Florida). Instagram @lazzy_coffee (~5.700 seguidores) lo maneja Guille por eventos. Anuncios: $50.000 al mes. Mayo 2026 fue el mes viral (un TikTok de un cliente): $4,72M sin IVA, el mejor del año.
 Meta: $6.000.000 al mes con IVA a fines de 2027 y ganancia de 25% de la venta sin IVA (el 10% mejor de las cafeterías).
 Tono de marca: cercano, simple, sin sonar a publicidad ni a texto de IA. Nunca nombrar a Café Robusta en contenido público.
 

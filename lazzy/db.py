@@ -246,7 +246,7 @@ def _m17(con):
     ahora = "2026-12-06T00:00:00"
     con.executemany("INSERT INTO calendario(fecha,hasta,nombre,tipo,nota,medir,origen,creado) VALUES (?,?,?,?,?,?,?,?)", [
         ("2026-12-11", None, "Aniversario Lazzy (2026)", "propio", "Evento de filtrados y música en vivo", "filtrad", "plan", ahora),
-        ("2026-08-01", "2026-08-31", "Mes viral (TikTok de un cliente)", "hito", "Un cliente anónimo publicó en TikTok", None, "plan", ahora)])
+        ("2026-05-01", "2026-05-31", "Mes viral (TikTok de un cliente)", "hito", "Un cliente anónimo publicó en TikTok", None, "plan", ahora)])
     con.executemany("INSERT INTO decision(fecha,que,por_que,quien,esperado,revisar,estado,origen,creado) VALUES (?,?,?,?,?,?,?,?,?)", [
         ("2026-12-05", "Foco solo en el local, sin delivery", "Se probó 2 años: casi no salían pedidos y costaba extra en FUDO",
          "Guille", None, None, "decidida", "plan", ahora),
@@ -260,7 +260,14 @@ def _m17(con):
          "Vender más que un viernes normal y más filtrados", "2026-12-15", "decidida", "plan", ahora)])
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17]
+def _m18(con):
+    """El mes viral fue mayo 2026, no agosto."""
+    con.execute("UPDATE calendario SET fecha='2026-05-01', hasta='2026-05-31' WHERE nombre LIKE 'Mes viral%'")
+    con.execute("UPDATE parametro SET valor=replace(valor, 'Agosto 2026 fue un mes viral por un TikTok de un cliente.', "
+                "'Mayo 2026 fue el mes viral (un TikTok de un cliente): $4,72M sin IVA, el mejor del año.') WHERE clave='ficha_negocio'")
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18]
 
 
 def migrar(con):

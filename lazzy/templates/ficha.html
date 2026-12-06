@@ -1,8 +1,16 @@
 {% extends "base.html" %}{% block title %}Ficha del negocio{% endblock %}{% block main %}
 <div class="cab"><h1>Ficha del negocio</h1></div>
-<p class="sub">Lo que el asesor lee antes de cada respuesta: quiénes son, qué venden, qué se probó, la competencia y el tono de marca. Corrige lo que esté mal y completa los precios de la competencia. Que sea corta: cada palabra se paga en cada pregunta.</p>
+<p class="sub">Lo que el asesor lee antes de cada respuesta: quiénes son, qué venden, qué se probó, la competencia y el tono de marca. Si algo está mal, corrígelo: el asesor no sabe más que esto y los datos del panel.</p>
 {% if msg %}<p class="aviso ok">{{msg}}</p>{% endif %}
-<form method="post" class="bloque"><input type="hidden" name="csrf" value="{{csrf}}">
-<textarea name="texto" rows="28" style="width:100%;font:inherit;line-height:1.5" aria-label="Ficha del negocio">{{texto}}</textarea>
-<p><button class="btn">Guardar ficha</button> <span class="nota">{{texto|length}} caracteres (máximo 8.000).</span></p></form>
+<article class="ficha-v">{% for bloque in texto.split('\n\n') %}{% set lineas = bloque.split('\n') %}
+{% set ns = namespace(lista=false) %}
+{% for l in lineas %}{% if l.startswith('- ') %}{% if not ns.lista %}<ul>{% set ns.lista = true %}{% endif %}<li>{{l[2:]}}</li>
+{% else %}{% if ns.lista %}</ul>{% set ns.lista = false %}{% endif %}{% set i = l.find(':') %}
+<p>{% if 0 < i < 40 %}<b>{{l[:i]}}</b>{{l[i:]}}{% else %}{{l}}{% endif %}</p>{% endif %}{% endfor %}{% if ns.lista %}</ul>{% endif %}
+{% endfor %}</article>
+<details class="plegado bloque"><summary><h2>Editar la ficha</h2></summary>
+<form method="post"><input type="hidden" name="csrf" value="{{csrf}}">
+<p class="nota">Una idea por línea. Para listas, empieza la línea con «- ». Corta es mejor: cada palabra se lee en cada pregunta.</p>
+<textarea name="texto" rows="26" class="ficha-t" aria-label="Ficha del negocio">{{texto}}</textarea>
+<p><button class="btn">Guardar ficha</button> <span class="nota">{{texto|length}} de 8.000 caracteres.</span></p></form></details>
 {% endblock %}

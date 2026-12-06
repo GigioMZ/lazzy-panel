@@ -1197,14 +1197,29 @@ def calendario_page(request: Request):
         K.sembrar(con, hoy)
     cl = K.clima(con, hoy - timedelta(days=120), hoy + timedelta(days=7))
     prox = K.eventos(con, hoy, hoy + timedelta(days=90))
-    pas = [dict(e, ef=K.efecto(con, e["fecha"], e.get("medir"))) for e in reversed(K.eventos(con, hoy - timedelta(days=120), hoy - timedelta(days=1)))
-           if not e["hasta"] or e["hasta"] == e["fecha"]]
-    semana = [{"fecha": hoy + timedelta(days=i), "clima": cl.get((hoy + timedelta(days=i)).isoformat())} for i in range(7)]
-    lluvia = [(f, c) for f, c in sorted(cl.items(), reverse=True) if f < hoy.isoformat() and (c.get("lluvia") or 0) >= 1][:12]
+    por_dia = {}
+    for e in prox:
+        por_dia.setdefault(e["fecha"], []).append(e)
+    semana = [{"fecha": hoy + timedelta(days=i), "iso": (hoy + timedelta(days=i)).isoformat(),
+               "clima": cl.get((hoy + timedelta(days=i)).isoformat()), "ev": por_dia.get((hoy + timedelta(days=i)).isoformat(), [])}
+              for i in range(7)]
+    # eventos de un día ya pasados, agrupados por fecha (Halloween y un feriado el mismo día cuentan una vez)
+    grupos = {}
+    for e in K.eventos(con, hoy - timedelta(days=365), hoy - timedelta(days=1)):
+        if not e["hasta"] or e["hasta"] == e["fecha"]:
+            grupos.setdefault(e["fecha"], []).append(e)
+    pas = []
+    for f, es in grupos.items():
+        medir = next((e["medir"] for e in es if e.get("medir")), None)
+        ef = K.efecto(con, f, medir)
+        if ef and ef["dif_pct"] is not None:
+            pas.append({"fecha": f, "nombres": [e["nombre"] for e in es], "ef": ef, "clima": cl.get(f)})
+    pas.sort(key=lambda x: -x["ef"]["dif_pct"])
+    tope = max([abs(x["ef"]["dif_pct"]) for x in pas] + [1])
+    lluvia = [(f, c, K.efecto(con, f)) for f, c in sorted(cl.items(), reverse=True) if f < hoy.isoformat() and (c.get("lluvia") or 0) >= 1][:12]
     act = (con.execute("SELECT valor FROM parametro WHERE clave='contexto_actualizado'").fetchone() or [None])[0]
-    return page(request, "calendario.html", prox=prox, pas=pas, semana=semana, cl=cl, lluvia=lluvia, act=act, tipos=K.TIPOS,
-                dias=K.DIAS, hoy=hoy.isoformat(), msg=request.session.pop("msg", None),
-                efectos={f: K.efecto(con, f) for f, _ in lluvia})
+    return page(request, "calendario.html", prox=prox, pas=pas, tope=tope, semana=semana, cl=cl, lluvia=lluvia, act=act,
+                tipos=K.TIPOS, dias=K.DIAS, meses=K.MESES, hoy=hoy.isoformat(), msg=request.session.pop("msg", None))
 
 
 @app.post("/calendario")
@@ -1229,11 +1244,18 @@ async def calendario_post(request: Request):
 
 
 @app.get("/bitacora", response_class=HTMLResponse)
-def bitacora_page(request: Request):
+def bitacora_page(request: Request, f: str = ""):
     user(request)
     con = db()
-    return page(request, "bitacora.html", rows=K.decisiones(con), revisar={d["id"] for d in K.por_revisar(con)},
-                hoy=date.today().isoformat())
+    rows = K.decisiones(con)
+    revisar = {d["id"] for d in K.por_revisar(con)}
+    filtros = {"abiertas": lambda d: d["estado"] in ("propuesta", "decidida"), "revisar": lambda d: d["id"] in revisar,
+               "cerradas": lambda d: d["estado"] in ("hecha", "funcionó", "no funcionó", "revertida")}
+    cuenta = {k: sum(1 for d in rows if fn(d)) for k, fn in filtros.items()}
+    if f in filtros:
+        rows = [d for d in rows if filtros[f](d)]
+    return page(request, "bitacora.html", rows=rows, revisar=revisar, hoy=date.today().isoformat(), f=f, cuenta=cuenta,
+                total=sum(cuenta[k] for k in ("abiertas", "cerradas")) or len(rows), meses=K.MESES)
 
 
 @app.post("/bitacora")
