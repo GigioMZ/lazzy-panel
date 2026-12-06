@@ -488,6 +488,18 @@ async def producto_post(request: Request):
     return RedirectResponse(f"/receta?p={quote(nombre)}", 303)
 
 
+@app.post("/producto/unir")
+async def producto_unir(request: Request):
+    """Une un nombre duplicado con el producto que queda (el historial pasa al que queda)."""
+    from . import alias as AL
+    f = await form(request)
+    con = db()
+    viejo, nuevo = str(f.get("producto", "")), str(f.get("nuevo", ""))
+    n = AL.unir(con, viejo, nuevo)
+    request.session["msg"] = f"Listo: «{viejo}» ahora es parte de «{nuevo}» ({n} días de ventas pasaron)." if n else "No había nada que unir."
+    return RedirectResponse(f"/receta?p={quote(nuevo or viejo)}", 303)
+
+
 @app.post("/receta")
 async def receta_post(request: Request):
     f = await form(request)

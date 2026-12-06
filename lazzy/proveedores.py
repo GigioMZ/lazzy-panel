@@ -159,6 +159,7 @@ def recalcular(con, rut, clave, avisar=False):
             if eid and ln is hist[-1]:
                 cambios.append(datos | {"etiqueta": etiqueta, "variacion": round(100 * (costo / previo - 1), 1)})
         previo = costo
+    _sin_carga_inicial(con, v, hist[0])
     ult = hist[-1]
     costo = round(ult["precio_neto"] / v["divisor"])
     if v["tipo"] == "producto":
@@ -178,6 +179,19 @@ def recalcular(con, rut, clave, avisar=False):
                              f"de ${c['antes']:,} a ${c['ahora']:,} sin IVA. Ya actualicé el costo.".replace(",", "."))
         con.commit()
     return cambios
+
+
+def _sin_carga_inicial(con, v, primera):
+    """Antes de la primera factura vinculada regía el precio de la carga inicial, que era una estimación.
+    La primera factura real es mejor dato: reemplaza ese valor para los meses anteriores."""
+    costo = primera["precio_neto"] / v["divisor"]
+    if v["tipo"] == "producto":
+        con.execute("UPDATE producto_costo_hist SET costo=? WHERE producto=? AND desde='2000-01-01'", (round(costo), v["destino"]))
+    else:
+        ins = con.execute("SELECT cantidad_formato FROM insumo WHERE id=?", (int(v["destino"]),)).fetchone()
+        if ins:
+            con.execute("UPDATE insumo_hist SET cantidad_formato=?, precio_formato=? WHERE insumo_id=? AND desde='2000-01-01'",
+                        (ins["cantidad_formato"], round(costo), int(v["destino"])))
 
 
 def _promediar(con, destino):

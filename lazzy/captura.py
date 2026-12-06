@@ -147,6 +147,31 @@ def rut_limpio(r):
     return r
 
 
+def rut_valido(r):
+    """Dígito verificador (módulo 11) de un RUT chileno «12345678-5»."""
+    m = re.fullmatch(r"(\d{6,8})-([\dK])", r or "")
+    if not m:
+        return False
+    suma, f = 0, 2
+    for c in reversed(m.group(1)):
+        suma += int(c) * f
+        f = 2 if f == 7 else f + 1
+    dv = 11 - suma % 11
+    return m.group(2) == {11: "0", 10: "K"}.get(dv, str(dv))
+
+
+def rut_por_nombre(con, razon):
+    """Si el RUT se leyó mal, busca al proveedor por su razón social entre los que ya tienen facturas."""
+    import difflib
+    if not razon:
+        return None
+    nombres = {r["razon_social"].upper(): r["rut"] for r in con.execute(
+        "SELECT razon_social, rut FROM compra WHERE razon_social IS NOT NULL GROUP BY rut")}
+    validos = {n: r for n, r in nombres.items() if rut_valido(r)}
+    m = difflib.get_close_matches(razon.upper(), list(validos), n=1, cutoff=0.85)
+    return validos[m[0]] if m else None
+
+
 def normalizar_doc(d):
     """Valida y completa lo que leyó el modelo. Los precios de las líneas quedan siempre sin IVA."""
     tipo = d.get("tipo", "otro")
@@ -225,6 +250,12 @@ def preparar(con, d):
         d["avisos"].append("No pude leer el RUT del proveedor o el número de la factura. Mándala en PDF o con una foto más nítida.")
     if d.get("rut_receptor") and rut_emp and d["rut_receptor"] != rut_emp and es_factura(d):
         d["avisos"].append(f"Esta factura está a nombre del RUT {d['rut_receptor']}, no de Lazzy. El IVA no se puede recuperar.")
+    if d.get("rut") and not rut_valido(d["rut"]):
+        otro = rut_por_nombre(con, d.get("razon_social"))
+        if otro:
+            d["rut"] = otro
+        else:
+            d["avisos"].append(f"El RUT del proveedor ({d['rut']}) no parece válido. Revísalo antes de guardar.")
     if d.get("rut"):
         p = con.execute("SELECT categoria FROM proveedor WHERE rut=?", (d["rut"],)).fetchone()
         if p:

@@ -42,10 +42,16 @@ def import_fudo_productos(con, path):
     if "Detalle" not in wb.sheetnames:
         raise ValueError(f"Falta la hoja 'Detalle' en {path}")
     agg = {}
+    try:
+        from ..alias import mapa
+        alias = mapa(con)
+    except Exception:          # base sin la tabla de alias todavía
+        alias = {}
     for r in list(wb["Detalle"].iter_rows(values_only=True))[1:]:
         if not r or r[0] is None:
             continue
         k = (r[0].date().isoformat(), str(r[1]).strip(), str(r[3]).strip())
+        k = (k[0], k[1], alias.get(k[2], k[2]))
         if k[2] in ("", "-", "None"):      # filas sin nombre de producto: su venta queda en «Leches vegetales y adicionales»
             continue
         q, m = agg.get(k, (0, 0))

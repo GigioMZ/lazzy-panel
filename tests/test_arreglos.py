@@ -106,3 +106,26 @@ def test_varias_bolsas_al_mismo_producto_promedian():
         PV.vincular(con, "1-9", d, "producto", "Café en grano Premium")
     c = con.execute("SELECT costo FROM producto_costo WHERE producto='Café en grano Premium'").fetchone()[0]
     assert c == round((8 * 8500 + 4 * 8600 + 8 * 7200) / 20)
+
+
+def test_rut_valido_y_factura_con_rut_mal_leido():
+    from lazzy.captura import rut_valido, rut_por_nombre
+    assert rut_valido("77633271-2") and rut_valido("77540504-K") and not rut_valido("K")
+    con = connect(":memory:")
+    con.execute("INSERT INTO compra(periodo,tipo_doc,rut,razon_social,folio,fecha_doc,exento,neto,iva_rec,iva_no_rec,total,origen) "
+                "VALUES ('2026-11',33,'77633271-2','RIVERA LÓPEZ Y COMPAÑIA LIMITADA',773,'2026-11-27',0,1,0,0,1,'bot')")
+    assert rut_por_nombre(con, "RIVERA LOPEZ Y COMPAÑIA LIMITADA") == "77633271-2"
+
+
+def test_unir_productos_pasa_el_historial():
+    from lazzy import alias as AL
+    con = connect(":memory:")
+    con.execute("INSERT INTO venta_producto VALUES ('2026-10-01','Café','Filtrados (V60)',2,7000)")
+    con.execute("INSERT INTO venta_producto VALUES ('2026-10-01','Café','Filtrado',3,11000)")
+    con.execute("INSERT INTO venta_producto VALUES ('2026-10-02','Café','Filtrados (V60)',1,3500)")
+    con.commit()
+    assert AL.unir(con, "Filtrados (V60)", "Filtrado") == 2
+    q = con.execute("SELECT SUM(cantidad), COUNT(*) FROM venta_producto WHERE producto='Filtrado'").fetchone()
+    assert q[0] == 6 and q[1] == 2
+    assert not con.execute("SELECT 1 FROM venta_producto WHERE producto='Filtrados (V60)'").fetchone()
+    assert AL.nombre(con, "Filtrados (V60)") == "Filtrado"

@@ -59,7 +59,12 @@
 
 {% if not lineas %}<section class="bloque"><h2>Costo fijo</h2><p class="sub">Para productos que compras hechos: lo que te cobra el proveedor por unidad, sin IVA.</p>
 <form class="fila" method="post" action="/productos/costo"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="producto" value="{{producto}}"><input type="hidden" name="volver" value="/receta?p={{producto|urlencode}}">
-<label>Costo por unidad sin IVA <input class="n" name="costo" value="{{fijo.costo if fijo else ''}}" inputmode="numeric"></label><button class="btn">Guardar costo</button></form></section>{% endif %}{% endblock %}
+<label>Costo por unidad sin IVA <input class="n" name="costo" value="{{fijo.costo if fijo else ''}}" inputmode="numeric"></label><button class="btn">Guardar costo</button></form></section>{% endif %}
+{% if en_fudo %}<details class="bloque plegado"><summary><h2>¿Es el mismo producto que otro?</h2></summary>
+<p class="sub">Si en FUDO este producto tiene dos nombres (por ejemplo, uno antiguo), únelos: el historial de «{{producto}}» pasa al que elijas y los reportes que lleguen con este nombre se suman solos al otro.</p>
+<form method="post" action="/producto/unir" class="fila"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="producto" value="{{producto}}">
+<select name="nuevo" aria-label="Producto con el que se une">{% for t in todos if t != producto %}<option>{{t}}</option>{% endfor %}</select>
+<button class="btn sec" onclick="return confirm('¿Unir «{{producto}}» con el producto elegido? No se puede deshacer desde el panel.')">Unir</button></form></details>{% endif %}{% endblock %}
 {% block js %}{% if rend %}<script src="/static/chart.umd.js"></script><script>
 LZ.base(); (function(){const D={{rd_json|safe}};
 new Chart(document.getElementById('rd'),{type:'bar',data:{labels:D.labels,datasets:[

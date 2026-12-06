@@ -44,8 +44,18 @@ def guardar(con, filas, fecha=None, corte=None):
     corte = corte or corte_ahora()
     ahora = datetime.now().isoformat(timespec="microseconds")
     con.execute("DELETE FROM stock_conteo WHERE fecha=?", (fecha,))
+    try:
+        from .alias import mapa
+        alias = mapa(con)
+    except Exception:
+        alias = {}
+    juntos = {}
+    for f in filas:
+        p = alias.get(f["producto"], f["producto"])
+        q, mn = juntos.get(p, (0, None))
+        juntos[p] = (q + f["cantidad"], f.get("minimo") if mn is None else mn)
     con.executemany("INSERT INTO stock_conteo(fecha,producto,cantidad,minimo,corte,creado,origen) VALUES (?,?,?,?,?,?,'archivo')",
-                    [(fecha, f["producto"], f["cantidad"], f.get("minimo"), corte, ahora) for f in filas])
+                    [(fecha, p, q, mn, corte, ahora) for p, (q, mn) in juntos.items()])
     con.commit()
     return {"productos": len(filas), "fecha": fecha, "corte": corte}
 

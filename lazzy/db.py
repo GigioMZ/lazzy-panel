@@ -207,7 +207,33 @@ def _m14(con):
     con.execute("DELETE FROM venta_producto WHERE TRIM(producto) IN ('', '-', 'None')")
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14]
+def _m15(con):
+    """Facturas guardadas con un RUT mal leído («K»): pasan al RUT del proveedor con la misma razón social.
+    Después se recalculan todos los vínculos, para que la primera factura reemplace la carga inicial."""
+    from .captura import rut_valido
+    malos = [r[0] for r in con.execute("SELECT DISTINCT rut FROM compra") if not rut_valido(r[0])]
+    for m in malos:
+        razon = (con.execute("SELECT razon_social FROM compra WHERE rut=?", (m,)).fetchone() or [None])[0]
+        bueno = con.execute("SELECT rut FROM compra WHERE razon_social=? AND rut<>?", (razon, m)).fetchall()
+        bueno = [b[0] for b in bueno if rut_valido(b[0])]
+        if not bueno:
+            continue
+        for t in ("factura_linea", "compra"):
+            con.execute(f"UPDATE OR IGNORE {t} SET rut=? WHERE rut=?", (bueno[0], m))
+            con.execute(f"DELETE FROM {t} WHERE rut=?", (m,))
+        con.execute("UPDATE OR IGNORE vinculo SET rut=? WHERE rut=?", (bueno[0], m))
+        con.execute("DELETE FROM vinculo WHERE rut=?", (m,))
+        con.execute("DELETE FROM proveedor WHERE rut=?", (m,))
+    from . import proveedores as PV
+    for v in con.execute("SELECT rut, clave FROM vinculo").fetchall():
+        PV.recalcular(con, v[0], v[1])
+
+
+def _m16(con):
+    con.execute("CREATE TABLE IF NOT EXISTS producto_alias(viejo TEXT PRIMARY KEY, nuevo TEXT NOT NULL)")
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16]
 
 
 def migrar(con):
