@@ -62,3 +62,12 @@ def test_bot_anota():
     from lazzy.bot import ANOTA
     assert ANOTA.match("anota: sube el chai") and ANOTA.match("Anotar sube el chai") and not ANOTA.match("anotaciones")
     assert ANOTA.sub("", "anota: sube el chai") == "sube el chai"
+
+
+def test_ficha_editable_y_en_el_contexto(tmp_path):
+    c, con = client(tmp_path)
+    csrf = login(c)
+    assert "Vicuña Mackenna Oriente 6510" in c.get("/ficha").text
+    c.post("/ficha", data={"csrf": csrf, "texto": "Ficha corta de prueba"})
+    from lazzy import preguntas as P
+    assert "Ficha corta de prueba" in P.contexto(con)

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Ficha del negocio{% endblock %}{% block main %}
+<div class="cab"><h1>Ficha del negocio</h1></div>
+<p class="sub">Lo que el asesor lee antes de cada respuesta: quiénes son, qué venden, qué se probó, la competencia y el tono de marca. Corrige lo que esté mal y completa los precios de la competencia. Que sea corta: cada palabra se paga en cada pregunta.</p>
+{% if msg %}<p class="aviso ok">{{msg}}</p>{% endif %}
+<form method="post" class="bloque"><input type="hidden" name="csrf" value="{{csrf}}">
+<textarea name="texto" rows="28" style="width:100%;font:inherit;line-height:1.5" aria-label="Ficha del negocio">{{texto}}</textarea>
+<p><button class="btn">Guardar ficha</button> <span class="nota">{{texto|length}} caracteres (máximo 8.000).</span></p></form>
+{% endblock %}

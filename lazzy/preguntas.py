@@ -113,6 +113,7 @@ def contexto(con, hoy=None):
                f"F29 estimado {I.clp(ivas['f29_estimado'])}. IVA {iva * 100:.0f}%.")
     try:
         from . import contexto as K
+        out.insert(0, "Ficha del negocio:\n" + K.ficha(con))
         k = K.resumen(con, hoy)
         if k:
             out.append(k)

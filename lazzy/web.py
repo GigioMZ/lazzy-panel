@@ -91,7 +91,7 @@ NAV = [("Inicio", [("/", "Inicio")]),
        ("Equipo", [("/turnos", "Turnos")]),
        ("Resultados", [("/resultados", "Estado de resultados"), ("/mes", "Cierre del mes"), ("/impuestos", "IVA y F29"),
                        ("/simulador", "Simulador")]),
-       ("Negocio", [("/calendario", "Calendario y clima"), ("/bitacora", "Bitácora de decisiones")]),
+       ("Negocio", [("/calendario", "Calendario y clima"), ("/bitacora", "Bitácora de decisiones"), ("/ficha", "Ficha del negocio")]),
        ("Configuración", [("/cargar", "Subir archivos"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios"), ("/ayuda", "Ayuda")])]
 # páginas de detalle que viven dentro de una sub-pestaña
 DETALLE = {"/receta": "/productos", "/proveedor": "/compras"}
@@ -1251,3 +1251,19 @@ async def bitacora_post(request: Request):
                  revisar=g("revisar"), fecha=g("fecha"))
     con.commit()
     return RedirectResponse("/bitacora", 303)
+
+
+@app.get("/ficha", response_class=HTMLResponse)
+def ficha_page(request: Request):
+    user(request)
+    return page(request, "ficha.html", texto=K.ficha(db()), msg=request.session.pop("msg", None))
+
+
+@app.post("/ficha")
+async def ficha_post(request: Request):
+    f = await form(request)
+    t = str(f.get("texto") or "").strip()
+    if t:
+        K.guardar_ficha(db(), t[:8000])
+        request.session["msg"] = "Ficha guardada. El asistente la usa desde la próxima pregunta."
+    return RedirectResponse("/ficha", 303)

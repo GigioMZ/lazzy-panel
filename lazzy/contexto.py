@@ -219,3 +219,38 @@ def resumen(con, hoy=None):
     if dec:
         out.append("Bitácora (últimas decisiones): " + "; ".join(f"{d['fecha']} {d['que']}" for d in dec))
     return "\n".join(out)
+
+
+# ---------------------------------------------------------------- ficha del negocio (la lee el asistente en cada pregunta)
+
+FICHA = """Lazzy Coffee: café de especialidad en Av. Vicuña Mackenna Oriente 6510, La Florida, Santiago. Abierto desde diciembre de 2023 (aniversario: 11 de diciembre).
+Horario: lunes a viernes de 9:00 a 21:30; sábado de 10:00 a 14:00; domingo cerrado.
+Equipo: Javi (lunes a viernes, 9:00 a 16:30, con sueldo); Tupaj (lunes a viernes, 16:30 a 21:30, y sábado). Guille decide y no saca sueldo.
+Ubicación: entre dos estaciones de metro y cerca de dos malls (Florida Center y Plaza Vespucio). Local propio, sin arriendo. Wifi, enchufes y aire acondicionado.
+Público principal: amantes del café de especialidad, no el cliente de café genérico.
+Café: espresso con café de Café Cultura de origen africano (Etiopía, Ruanda), traído en exclusiva para Lazzy. Filtrados con Café Terrazul, con orígenes que rotan. Venden café en grano en bolsas de 250 g ($13.990).
+Pastelería y sándwiches de emprendedores locales (Cake House, Paula Muñoz, Rivera López, Galletería María Fernanda); los sándwiches los hace el suegro de Guille. Dos opciones sin gluten que rotan. Leche vegetal: Orasi barista.
+Descuentos: tarjeta de fidelidad de papel (50% en el 4° café y gratis el 8°, solo café) y descuento a vecinos. Viene la tarjeta digital (plan, Etapa 7).
+Lo que se probó y no funcionó: delivery durante 2 años (casi no salían pedidos y costaba extra en FUDO). Foco solo en el local.
+Lo que funcionó: anuncios en la franja de 14:00 a 16:00 (la más floja) la subieron 43%; los sándwiches crecieron mucho al promocionarlos. El ticket es sensible a las alzas: el NY Roll vendió bastante menos después de subir.
+Picos y valles: de 18:00 a 21:00 es el peak natural; de 14:00 a 16:00, el valle.
+Marketing: Google Maps es lo que más trae gente (ranking ~2° en café de especialidad en La Florida). Instagram @lazzy_coffee (~5.700 seguidores) lo maneja Guille por eventos. Anuncios: $50.000 al mes. Agosto 2026 fue un mes viral por un TikTok de un cliente.
+Meta: $6.000.000 al mes con IVA a fines de 2027 y ganancia de 25% de la venta sin IVA (el 10% mejor de las cafeterías).
+Tono de marca: cercano, simple, sin sonar a publicidad ni a texto de IA. Nunca nombrar a Café Robusta en contenido público.
+
+Competencia (precios con IVA; completar y actualizar cada 6 meses):
+- Café Robusta, Vicuña Mackenna Poniente 6650 (al frente): competidor principal. Más reseñas en Google. Precios: por confirmar.
+- Hola Ola, Dr. Sotero del Río 77: latte $4.000 y cappuccino $4.000 (julio 2026). Lazzy: latte y cappuccino $3.490.
+- Starbucks Florida Center (Vicuña Mackenna Oriente 6100) y Starbucks Plaza Vespucio: cadena; precios por confirmar.
+- (Agregar 1 o 2 más que ustedes vean como competencia.)
+Precios Lazzy (dic 2026): espresso $2.490; americano, flat white y cortado $2.990; latte, cappuccino y mocca $3.490; filtrado, chai, matcha y bebidas frías $3.990; cheesecake $4.490."""
+
+
+def ficha(con):
+    r = con.execute("SELECT valor FROM parametro WHERE clave='ficha_negocio'").fetchone()
+    return r[0] if r else FICHA
+
+
+def guardar_ficha(con, texto):
+    con.execute("INSERT OR REPLACE INTO parametro VALUES ('ficha_negocio', ?)", (texto.strip(),))
+    con.commit()
