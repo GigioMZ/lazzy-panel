@@ -381,6 +381,8 @@ class Bot:
         if not self.chat_autorizado(chat):
             return
         partes = q.get("data", "").split(":")
+        if partes[0] == "th":                       # tarea del asesor marcada como hecha
+            return self.tg.editar(chat, msg, q["message"].get("text", "") + "\n\n" + tarea_hecha(self.con, int(partes[1])))
         cid = int(partes[1])
         fila = self.con.execute("SELECT * FROM captura WHERE id=? AND chat_id=?", (cid, chat)).fetchone()
         if not fila or fila["estado"] != "pendiente":
@@ -631,6 +633,31 @@ def toca_resumen(con, ahora):
     return ult != ahora.date().isoformat()
 
 
+def enviar_tareas(con, tg):
+    """Tareas de decisiones aprobadas en el asesor: a la persona que corresponde, con botón «Hecho»."""
+    for t in con.execute("SELECT * FROM tarea WHERE enviado IS NULL AND estado='pendiente' ORDER BY id LIMIT 10").fetchall():
+        chats = [r["chat_id"] for r in con.execute("SELECT chat_id, usuario FROM telegram_chat").fetchall() if rol_chat(r["usuario"]) == t["para"]]
+        for c in chats:
+            tg.enviar(c, f"📌 Tarea aprobada por Guille (decisión #{t['decision_id']}):\n{t['texto']}\n\nCuando esté lista, toca «Hecho»: "
+                         "desde ese día el asesor mide si funcionó.", [[{"text": "✅ Hecho", "callback_data": f"th:{t['id']}"}]])
+        con.execute("UPDATE tarea SET enviado=? WHERE id=?", (datetime.now().isoformat(timespec="seconds"), t["id"]))
+        con.commit()
+
+
+def tarea_hecha(con, i):
+    t = con.execute("SELECT * FROM tarea WHERE id=?", (i,)).fetchone()
+    if not t:
+        return "(esa tarea ya no existe)"
+    if t["estado"] == "hecha":
+        return "(ya estaba marcada como hecha)"
+    ahora = datetime.now().isoformat(timespec="seconds")
+    con.execute("UPDATE tarea SET estado='hecha', hecho=? WHERE id=?", (ahora, i))
+    if not con.execute("SELECT 1 FROM tarea WHERE decision_id=? AND estado='pendiente'", (t["decision_id"],)).fetchone():
+        con.execute("UPDATE decision SET estado='hecha' WHERE id=? AND estado='decidida'", (t["decision_id"],))
+    con.commit()
+    return f"✅ Hecho el {ahora[8:10]}/{ahora[5:7]}. El asesor mide el resultado en la fecha de revisión."
+
+
 def enviar_avisos(con, tg):
     """Manda los avisos pendientes (cambios de precio, alzas de proveedores) a todos los chats vinculados."""
     pend = con.execute("SELECT * FROM notificacion WHERE enviado IS NULL ORDER BY id LIMIT 10").fetchall()
@@ -701,6 +728,7 @@ def main():
                 AL.revisar(con, ahora.date())
                 enviar_recordatorios(con, tg, ahora.date())
             enviar_avisos(con, tg)
+            enviar_tareas(con, tg)
             if toca_resumen(con, ahora):
                 texto = resumen_semana(con)
                 for r in con.execute("SELECT chat_id FROM telegram_chat").fetchall():

@@ -284,7 +284,56 @@ def _m19(con):
             pass
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19]
+def _m20(con):
+    """Memoria del asesor en archivos y resumen de cada conversación."""
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS memoria(ruta TEXT PRIMARY KEY, contenido TEXT NOT NULL, actualizado TEXT, por TEXT);
+    CREATE TABLE IF NOT EXISTS memoria_hist(id INTEGER PRIMARY KEY, ruta TEXT, contenido TEXT, fecha TEXT, por TEXT);
+    CREATE TABLE IF NOT EXISTS asesor_resumen(chat_id INTEGER PRIMARY KEY, texto TEXT, hasta_id INTEGER, actualizado TEXT);
+    """)
+    from .contexto import FICHA
+    r = con.execute("SELECT valor FROM parametro WHERE clave='ficha_negocio'").fetchone()
+    ficha = r[0] if r else FICHA
+    negocio, _, comp = ficha.partition("Competencia (")
+    comp = ("Competencia (" + comp) if comp else "Competencia: por completar."
+    ap = [f"- {x[0]}: {x[1]}" for x in con.execute("SELECT fecha, texto FROM aprendizaje ORDER BY id")]
+    archivos = {
+        "negocio.md": negocio.strip(),
+        "estrategia.md": """Meta 2027: $6.000.000 al mes con IVA en diciembre 2027 (= $5,04M sin IVA) y ganancia de 25% de la venta sin IVA (el 10% mejor de las cafeterías). Metas mes a mes cargadas en el panel (dic 2026: $3,8M sin IVA).
+Palancas (nov 2026 -> meta): ventas al día 21,4 -> 26; promedio por venta $8.450 -> $9.100; costo de lo vendido 44-46% -> 35%; sueldos ~37% de la venta (bajar en % al crecer, no recortar).
+Hoy: noviembre 2026 dejó ~6% de ganancia. Bajar el costo de lo vendido vale casi lo mismo que crecer la venta.
+Foco: solo el local (sin delivery). Anuncios $50.000 al mes. Instagram por eventos (Guille).
+Prioridades del primer trimestre 2027 (propuestas, a validar): 1) explotar las fechas especiales (venden 2 a 5 veces un día normal); 2) precio del latte y cappuccino ($3.490, la competencia cercana cobra $4.000); 3) costo de la pastelería (Torta Chocolate Manjar 18% de margen, Tiramisú 23%); 4) tarjeta de fidelidad digital (Etapa 7).""",
+        "competencia.md": comp.strip(),
+        "funciono-y-no.md": """Funcionó:
+- Fechas especiales contra un día normal: aniversario 2025 +204%, San Valentín 2026 +436%, Día del Café 2026 +115%, Halloween 2026 +50%.
+- Mayo 2026: mes viral por un TikTok de un cliente ($4,72M sin IVA, el mejor del año).
+- Anuncios en la franja 14:00-16:00 (la más floja): la subieron 43%. Promocionar los sándwiches los hizo crecer mucho.
+No funcionó:
+- Delivery durante 2 años: casi no salían pedidos y costaba extra en FUDO.
+- Subir el NY Roll: vendió bastante menos después del alza (el ticket es sensible a los precios).""" + ("\n" + "\n".join(ap) if ap else ""),
+        "personas.md": """Guille: dueño. Decide lo grande y ejecuta en FUDO, Google e Instagram. No saca sueldo del café: la ganancia es su retorno. Quiere honestidad total, directo, sin complacer ("esto son negocios"), respuestas cortas y con números, y preguntas de sí o no cuando algo depende de él.
+Javi: encargada del local, con sueldo, lunes a viernes de 9:00 a 16:30. Ejecuta en el local (vitrina, historias, pedidos, facturas por el bot de operación). Las dos personas siempre se enteran de todo.
+Tupaj: tarde (16:30 a 21:30) y sábado. No usa bots; solo escaneará tarjetas de fidelidad.""",
+        "rechazos.md": "- Delivery (2024-2026): descartado, no se vende café a domicilio en esta zona y FUDO cobra extra. No volver a proponerlo.",
+        "mejoras-tecnicas.md": """- Conectar la API de FUDO (plan Pro): ventas, stock y vitrina solos. Esperando respuesta de FUDO.
+- Costos sin factura con detalle: vasos, tapas, chocolate, azúcar, hielo (precios de la carga inicial). Agua Vital y Panqueque Naranja sin costo.
+- Salsas de Pomona (Valea) y goma con precio estimado ($8.000 y $2.000 el litro): falta la boleta real.
+- ACME SPA ($45.698, 30/11/2026): factura sin detalle; nadie sabe qué es.""",
+    }
+    for ruta, t in archivos.items():
+        con.execute("INSERT OR IGNORE INTO memoria(ruta,contenido,actualizado,por) VALUES (?,?,?,?)", (ruta, t, "2026-12-06T00:00:00", "inicio"))
+
+
+def _m21(con):
+    """Tareas que salen de una decisión aprobada (las manda el bot de operación con botón «Hecho»)."""
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS tarea(id INTEGER PRIMARY KEY, decision_id INTEGER, para TEXT, texto TEXT, estado TEXT DEFAULT 'pendiente',
+        creado TEXT, enviado TEXT, hecho TEXT);
+    """)
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21]
 
 
 def migrar(con):

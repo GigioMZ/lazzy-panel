@@ -426,3 +426,4 @@ details.plegado>summary{cursor:pointer;list-style:none}details.plegado>summary::
 .acciones-as{margin-top:10px;gap:10px;align-items:center}.calif select{font-size:13px;padding:3px 6px}
 .marca{display:inline-flex;gap:8px;align-items:center;cursor:pointer}.marca input{min-height:0}
 .pregunta-as .fila .btn{margin-left:auto}
+.mem{border-bottom:1px solid var(--linea-2);padding:10px 0}.mem summary{cursor:pointer}.mem form{margin-top:10px;max-width:860px}

@@ -1297,7 +1297,9 @@ PANEL_CHAT = -1      # conversación del panel (tiene memoria propia, como un ch
 
 def _ultima_respuesta(con, extra):
     """La última pregunta y respuesta hecha desde el panel, si es de la última hora."""
-    rows = con.execute("SELECT rol, texto, creado FROM asesor_msg WHERE chat_id=? ORDER BY id DESC LIMIT 2", (PANEL_CHAT,)).fetchall()
+    h = (con.execute("SELECT hasta_id FROM asesor_resumen WHERE chat_id=?", (PANEL_CHAT,)).fetchone() or [0])[0] or 0
+    rows = con.execute("SELECT rol, texto, creado FROM asesor_msg WHERE chat_id=? AND id > ? ORDER BY id DESC LIMIT 2",
+                       (PANEL_CHAT, h)).fetchall()
     if len(rows) < 2 or rows[0]["rol"] != "assistant":
         return None
     from datetime import datetime as _dt
@@ -1312,14 +1314,16 @@ def asesor_page(request: Request):
     con = db()
     from . import asesor as AS
     from . import claves
+    from . import memoria as M
     inf = con.execute("SELECT * FROM asesor_informe ORDER BY id DESC LIMIT 1").fetchone()
     props = [dict(r) for r in con.execute("SELECT * FROM decision WHERE origen='asesor' ORDER BY id DESC LIMIT 30")]
     par = {r["clave"]: r["valor"] for r in con.execute("SELECT * FROM parametro WHERE clave LIKE 'asesor_%'")}
     return page(request, "asesor.html", informe=dict(inf) if inf else None, props=props, uso=AS.resumen_uso(con),
                 sombra=par.get("asesor_sombra", "1") == "1", grupo=bool(par.get("asesor_grupo")), claves=claves.estado(),
-                aprendizajes=[dict(r) for r in con.execute("SELECT * FROM aprendizaje ORDER BY id DESC LIMIT 30")],
                 respuesta=_ultima_respuesta(con, request.session.pop("asesor_resp", None)), pregunta="",
-                msg=request.session.pop("msg", None), meses=K.MESES)
+                msg=request.session.pop("msg", None), meses=K.MESES, motivos=AS.MOTIVOS,
+                memoria=[dict(x, contenido=M.leer(con, x["ruta"])) for x in M.listar(con)],
+                tareas=[dict(r) for r in con.execute("SELECT t.*, d.que FROM tarea t JOIN decision d ON d.id=t.decision_id ORDER BY t.id DESC LIMIT 15")])
 
 
 @app.post("/asesor")
@@ -1340,8 +1344,13 @@ async def asesor_post(request: Request):
         except Exception:
             log.exception("asesor desde el panel")
             request.session["msg"] = "El asesor no pudo responder. Inténtalo de nuevo en un rato."
-    elif acc in ("aprobar", "descartar"):
-        AS.resolver(con, int(f["id"]), "a" if acc == "aprobar" else "d", u)
+    elif acc == "aprobar":
+        AS.resolver(con, int(f["id"]), "a", u)
+        AS.tareas_de(con, int(f["id"]))
+    elif acc == "descartar":
+        AS.resolver(con, int(f["id"]), "d", u)
+        if f.get("motivo") in AS.MOTIVOS:
+            AS.motivo(con, int(f["id"]), f["motivo"], u)
     elif acc == "calificar":
         con.execute("UPDATE decision SET calificacion=? WHERE id=?", (str(f.get("valor") or "")[:200], int(f["id"])))
         con.commit()
@@ -1356,7 +1365,14 @@ async def asesor_post(request: Request):
         request.session["msg"] = "Ajustes guardados."
     elif acc == "nueva":
         AS.olvidar(con, PANEL_CHAT)
-    elif acc == "olvidar":
-        con.execute("DELETE FROM aprendizaje WHERE id=?", (int(f["id"]),))
-        con.commit()
+    elif acc == "memoria":
+        from . import memoria as M
+        try:
+            if f.get("borrar"):
+                M.borrar(con, str(f["ruta"]), por=u)
+            else:
+                M.escribir(con, str(f.get("ruta") or ""), str(f.get("contenido") or ""), por=u)
+            request.session["msg"] = "Memoria guardada. El asesor la usa desde la próxima pregunta."
+        except M.ErrorMemoria as e:
+            request.session["msg"] = str(e)
     return RedirectResponse("/asesor", 303)

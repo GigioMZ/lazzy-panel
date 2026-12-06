@@ -1,15 +1,16 @@
-"""El asesor: herramientas, SQL de solo lectura, costo y tope, propuestas, informe y bot."""
+"""El asesor v2: Opus con memoria, reglas duras, costo, conversación continua, circuito de decisiones y bot."""
 import json
 from datetime import date, datetime
 
 from lazzy import asesor as AS
 from lazzy import bot_asesor as BA
+from lazzy import memoria as M
 from lazzy.db import connect
 
 
 def base(tmp_path=None):
     con = connect(str(tmp_path / "a.db") if tmp_path else ":memory:")
-    for f in ("2026-11-16", "2026-11-23", "2026-11-30"):
+    for f in ("2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"):
         con.execute("INSERT INTO venta_hora VALUES (?,12,119000,10)", (f,))
         con.execute("INSERT INTO venta_producto VALUES (?,'Café','Latte',30,104700)", (f,))
     con.execute("INSERT INTO producto_costo VALUES ('Latte',900,'receta',NULL)")
@@ -19,72 +20,138 @@ def base(tmp_path=None):
     return con
 
 
+class R:
+    def __init__(self, j, status=200, text=""):
+        self._j, self.status_code, self.text = j, status, text or json.dumps(j)
+
+    def json(self):
+        return self._j
+
+
 class FakeAPI:
-    """Primera vuelta pide herramientas; la segunda responde texto."""
     def __init__(self, vueltas):
         self.vueltas, self.cuerpos = list(vueltas), []
 
     def post(self, url, **kw):
-        self.cuerpos.append(kw["json"])
-        contenido = self.vueltas.pop(0)
-        class R:
-            status_code = 200
-            def json(s):
-                return {"content": contenido, "usage": {"input_tokens": 1000, "output_tokens": 200, "cache_read_input_tokens": 3000}}
-        return R()
+        self.cuerpos.append(json.loads(json.dumps(kw["json"])))
+        v = self.vueltas.pop(0)
+        if isinstance(v, R):
+            return v
+        return R({"content": v, "stop_reason": "tool_use" if any(b["type"] == "tool_use" for b in v) else "end_turn",
+                  "usage": {"input_tokens": 1000, "output_tokens": 200, "cache_read_input_tokens": 3000}})
+
+
+txt = lambda t: [{"type": "text", "text": t}]
+uso = lambda i, n, a: [{"type": "tool_use", "id": i, "name": n, "input": a}]
 
 
 def test_sql_solo_lectura_y_tablas_prohibidas(tmp_path):
     con = base(tmp_path)
-    assert AS.consultar(con, "SELECT SUM(bruto) FROM venta_hora")["filas"] == [[357000]]
-    assert "error" in AS.consultar(con, "DELETE FROM venta_hora")
-    assert "error" in AS.consultar(con, "SELECT 1; DROP TABLE venta_hora")
-    assert "error" in AS.consultar(con, "SELECT * FROM usuario")
-    assert "error" in AS.consultar(con, "WITH x AS (SELECT 1) INSERT INTO meta VALUES ('a','b',1)")
-    assert con.execute("SELECT COUNT(*) FROM venta_hora").fetchone()[0] == 3
+    assert AS.consultar(con, "SELECT SUM(bruto) FROM venta_hora")["filas"] == [[476000]]
+    for malo in ("DELETE FROM venta_hora", "SELECT 1; DROP TABLE venta_hora", "SELECT * FROM usuario",
+                 "WITH x AS (SELECT 1) INSERT INTO meta VALUES ('a','b',1)"):
+        assert "error" in AS.consultar(con, malo)
+    assert con.execute("SELECT COUNT(*) FROM venta_hora").fetchone()[0] == 4
 
 
-def test_pregunta_con_herramientas_propuesta_y_costo(monkeypatch):
+def test_opus_con_memoria_cache_y_regla_de_precio(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     con = base()
-    api = FakeAPI([
-        [{"type": "tool_use", "id": "t1", "name": "simular_precio", "input": {"producto": "latte", "precio_nuevo": 3790}},
-         {"type": "tool_use", "id": "t2", "name": "proponer", "input": {"que": "Subir latte a $3.790", "por_que": "margen", "quien": "Guille",
-                                                                        "impacto_mensual": 60000, "como_medir": "unidades", "revisar": "2027-01-10"}}],
-        [{"type": "text", "text": "Conviene **subir** el latte."}]])
+    prop = {"que": "Subir el latte a $3.790", "por_que": "margen", "quien": "Guille", "impacto_mensual": 60000,
+            "como_medir": "unidades", "revisar": "2027-01-10"}
+    api = FakeAPI([uso("t1", "proponer", prop), uso("t2", "simular_precio", {"producto": "latte", "precio_nuevo": 3790}),
+                   uso("t3", "proponer", prop), txt("No conviene **regalar**: sube el latte.")])
     r = AS.preguntar(con, "¿subo el latte?", chat_id=111, usuario="guillermo", http=api, hoy=date(2026, 12, 6))
-    assert r["texto"] == "Conviene subir el latte." and len(r["propuestas"]) == 1
-    sim = json.loads(api.cuerpos[1]["messages"][-1]["content"][0]["content"])
-    assert sim["producto"] == "Latte" and sim["precio_actual_con_iva"] == 3490 and sim["unidades_mes_hoy"] > 0
-    assert api.cuerpos[0]["system"][1]["cache_control"] == {"type": "ephemeral"}
-    d = con.execute("SELECT * FROM decision WHERE id=?", (r["propuestas"][0],)).fetchone()
-    assert d["estado"] == "propuesta" and d["impacto"] == 60000
-    # 2 vueltas de Sonnet: (1000*2 + 200*10 + 3000*0.1) / 1e6 * 2
-    assert abs(AS.gasto_mes(con, date.today()) - 2 * (2000 + 2000 + 300) / 1e6) < 1e-9
-    assert [m["role"] for m in AS.historial(con, 111)] == ["user", "assistant"]
-    assert "Propuesta #" in AS.texto_propuesta(con, d["id"])
-    assert AS.resolver(con, d["id"], "a", "guillermo").startswith("✅")
-    assert con.execute("SELECT estado FROM decision WHERE id=?", (d["id"],)).fetchone()[0] == "decidida"
+    c0 = api.cuerpos[0]
+    assert c0["model"] == "claude-opus-5-5" and c0["thinking"] == {"type": "adaptive"} and c0["output_config"] == {"effort": "medium"}
+    assert c0["system"][1]["cache_control"] == {"type": "ephemeral", "ttl": "1h"} and "estrategia.md" in c0["system"][1]["text"]
+    assert "REGLA N.° 1: HONESTIDAD" in c0["system"][0]["text"] and "Hablas con Guille" in c0["system"][2]["text"]
+    assert any(t["name"] == "web_search" for t in c0["tools"])
+    assert "simular_precio antes" in api.cuerpos[1]["messages"][-1]["content"][0]["content"]       # regla dura
+    assert len(r["propuestas"]) == 1 and r["texto"] == "No conviene regalar: sube el latte."
+    assert AS.gasto_mes(con) > 0
+    # la conversación sigue: la segunda pregunta lleva la primera
+    api2 = FakeAPI([txt("Sí, eso dije.")])
+    AS.preguntar(con, "¿y entonces?", chat_id=111, usuario="guillermo", http=api2)
+    roles = [m["role"] for m in api2.cuerpos[0]["messages"]]
+    assert roles == ["user", "assistant", "user"] and "[Guille] ¿subo el latte?" in api2.cuerpos[0]["messages"][0]["content"]
 
 
-def test_tope_del_mes_baja_a_modelo_barato(monkeypatch):
+def test_compacta_la_conversacion_larga(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     con = base()
-    con.execute("INSERT INTO asesor_uso(fecha,usd) VALUES (?,60)", (datetime.now().isoformat(),))
-    api = FakeAPI([[{"type": "text", "text": "ok"}]])
-    r = AS.preguntar(con, "hola", http=api)
-    assert api.cuerpos[0]["model"] == AS.MODELOS["barato"] and "modelo más simple" in r["aviso"]
+    for i in range(20):
+        AS.guardar_msg(con, 111, "user", f"pregunta {i} " + "x" * 2000)
+        AS.guardar_msg(con, 111, "assistant", f"respuesta {i} " + "y" * 2000)
+    api = FakeAPI([txt("- Guille decidió no bajar precios."), txt("ok")])
+    AS.preguntar(con, "sigamos", chat_id=111, usuario="guillermo", http=api)
+    assert api.cuerpos[0]["model"] == AS.MODELOS["sonnet"]                       # el resumen se hace con Sonnet
+    c = api.cuerpos[1]
+    assert "no bajar precios" in c["system"][2]["text"]
+    assert sum(len(m["content"]) if isinstance(m["content"], str) else 0 for m in c["messages"]) <= AS.QUEDA + 5000
+    assert AS.buscar_conversaciones(con, "pregunta 3")["mensajes"]                  # lo antiguo se puede buscar
 
 
-def test_toca_informe():
+def test_tope_y_respaldo_de_la_api(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     con = base()
-    assert not AS.toca_informe(con, datetime(2026, 12, 6, 10))           # domingo
-    assert not AS.toca_informe(con, datetime(2026, 12, 7, 10))           # lunes sin ventas del sábado
-    assert AS.toca_informe(con, datetime(2026, 12, 7, 13, 5))            # a las 13 sale igual
-    con.execute("INSERT INTO venta_hora VALUES ('2026-12-05',12,1000,1)")
-    assert AS.toca_informe(con, datetime(2026, 12, 7, 10))
-    con.execute("INSERT OR REPLACE INTO parametro VALUES ('asesor_ultimo_informe', ?)", (AS.semana_clave(date(2026, 12, 7)),))
-    assert not AS.toca_informe(con, datetime(2026, 12, 7, 14))
+    con.execute("INSERT INTO asesor_uso(fecha,usd) VALUES (?,42)", (datetime.now().isoformat(),))
+    api = FakeAPI([txt("ok")])
+    AS.preguntar(con, "hola", http=api)
+    assert api.cuerpos[0]["model"] == AS.MODELOS["sonnet"]                         # sobre el 80%: Sonnet
+    con.execute("INSERT INTO asesor_uso(fecha,usd) VALUES (?,10)", (datetime.now().isoformat(),))
+    api = FakeAPI([txt("ok")])
+    r = AS.preguntar(con, "hola", http=api)
+    assert api.cuerpos[0]["model"] == AS.MODELOS["haiku"] and "thinking" not in api.cuerpos[0] and "modelo simple" in r["aviso"]
+    con.execute("DELETE FROM asesor_uso")
+    api = FakeAPI([R({}, 400, "thinking is not supported"), txt("ok")])
+    AS.preguntar(con, "hola", http=api)
+    assert "thinking" in api.cuerpos[0] and "thinking" not in api.cuerpos[1]       # quita lo opcional y reintenta
+
+
+def test_informe_solo_con_semana_completa():
+    con = base()
+    assert AS.toca_informe(con, datetime(2026, 12, 6, 10)) is None                 # domingo
+    assert AS.toca_informe(con, datetime(2026, 12, 7, 10)) is None                 # faltan días: espera
+    assert AS.toca_informe(con, datetime(2026, 12, 7, 13, 5)) == "pedir"            # a las 13 pide subir FUDO
+    for d in range(1, 6):
+        con.execute("INSERT INTO venta_hora VALUES (?,12,1000,1)", (f"2026-12-0{d}",))
+    con.execute("INSERT INTO venta_hora VALUES ('2026-11-30',13,1000,1)")
+    assert AS.toca_informe(con, datetime(2026, 12, 7, 10)) == "informe"
+    s = AS.comparar_semana(con, "2026-12-01")
+    assert s["completa"] and s["dias"][0]["base_venta"] == 119000
+
+
+def test_margen_con_costo_vigente_en_cada_mes():
+    con = base()
+    con.execute("INSERT INTO producto_costo_hist VALUES ('Latte','2026-01-01',500,'receta')")
+    con.execute("INSERT INTO producto_costo_hist VALUES ('Latte','2026-11-20',900,'receta')")
+    con.execute("INSERT INTO venta_producto VALUES ('2026-10-05','Café','Latte',10,34900)")
+    p = AS.productos(con, "2026-10-01", "2026-10-31")["productos"][0]
+    assert p["costo_unit_sin_iva"] == 500
+
+
+def test_memoria_motivos_evaluacion_y_tareas():
+    from lazzy.bot import tarea_hecha
+    con = base()
+    assert "estrategia.md" in M.todo(con) and M.herramienta(con, {"comando": "agregar", "archivo": "personas.md", "texto": "- Guille: odia los rodeos."})["ok"]
+    assert "odia los rodeos" in M.leer(con, "personas.md")
+    assert "error" in M.herramienta(con, {"comando": "crear", "archivo": "../x", "texto": "a"})
+    i = AS.proponer(con, {"que": "Sacar la Torta Chocolate Manjar", "por_que": "18% de margen", "quien": "Guille y Javi",
+                          "impacto_mensual": 8000, "como_medir": "venta de pastelería", "revisar": "2026-12-01"})["id"]
+    AS.resolver(con, i, "a", "guillermo")
+    ts = AS.tareas_de(con, i)
+    assert len(ts) == 2
+    tarea_hecha(con, ts[0])
+    assert con.execute("SELECT estado FROM decision WHERE id=?", (i,)).fetchone()[0] == "decidida"
+    tarea_hecha(con, ts[1])
+    assert con.execute("SELECT estado FROM decision WHERE id=?", (i,)).fetchone()[0] == "hecha"
+    assert AS.por_evaluar(con, date(2026, 12, 6))[0]["id"] == i
+    AS.evaluar_decision(con, {"id": i, "veredicto": "seguir", "resultado": "La pastelería vendió igual"})
+    assert "Funcionó" in M.leer(con, "funciono-y-no.md") and not AS.por_evaluar(con, date(2026, 12, 6))
+    j = AS.proponer(con, {"que": "2x1 en filtrados", "por_que": "x", "quien": "Javi", "impacto_mensual": 1, "como_medir": "y", "revisar": "2027-01-01"})["id"]
+    AS.resolver(con, j, "d", "guillermo")
+    assert "ya lo probamos" in AS.motivo(con, j, "p", "guillermo") and "2x1 en filtrados" in M.leer(con, "rechazos.md")
 
 
 class FakeTG:
@@ -99,35 +166,44 @@ class FakeTG:
         return {"message_id": len(self.enviados)}
 
     def editar(self, chat, mid, texto, botones=None):
-        self.editados.append((chat, mid, texto))
+        self.editados.append((chat, mid, texto, botones))
+
+    def bajar(self, fid):
+        return b"\xff\xd8foto"
 
 
-def test_bot_asesor_permisos_grupo_y_botones(monkeypatch):
+def test_bot_asesor(monkeypatch):
     con = base()
     tg = FakeTG()
     b = BA.Asesor(con, tg, "lazzy_asesor_bot")
     llamadas = []
-    monkeypatch.setattr(BA.AS, "preguntar", lambda con, t, **k: llamadas.append((t, k["modo"])) or
+    monkeypatch.setattr(BA.AS, "preguntar", lambda con, t, **k: llamadas.append((t, k["modo"], k.get("adjuntos"))) or
                         {"texto": "respuesta", "propuestas": [], "usd": 0.01, "modelo": "m", "aviso": None})
-    msg = lambda chat, de, texto, tipo="private": {"message": {"chat": {"id": chat, "type": tipo}, "from": {"id": de}, "text": texto}}
+    msg = lambda chat, de, texto, tipo="private", **x: {"message": {"chat": {"id": chat, "type": tipo}, "from": {"id": de}, "text": texto, **x}}
     b.procesar(msg(999, 999, "hola"))
     assert "privado" in tg.enviados[-1][1]
     b.procesar(msg(111, 111, "/fondo ¿abrimos los sábados?"))
-    assert llamadas[-1] == ("¿abrimos los sábados?", "fondo") and tg.editados[-1][2] == "respuesta"
-    b.procesar(msg(-5, 222, "charla normal del grupo", "group"))
-    assert len(llamadas) == 1                                            # en grupo, sin nombrarlo, no responde
+    assert llamadas[-1][:2] == ("¿abrimos los sábados?", "fondo") and tg.editados[-1][2] == "respuesta"
+    b.procesar({"message": {"chat": {"id": 111, "type": "private"}, "from": {"id": 111}, "caption": "compara", "photo": [{"file_id": "f", "file_size": 3}]}})
+    assert llamadas[-1][0] == "compara" and llamadas[-1][2][0]["type"] == "image"
+    b.procesar(msg(-5, 222, "charla del grupo", "group"))
+    assert len(llamadas) == 2
     b.procesar(msg(-5, 222, "@lazzy_asesor_bot ¿cómo vamos?", "group"))
-    assert llamadas[-1] == ("¿cómo vamos?", "normal")
+    assert llamadas[-1][0] == "¿cómo vamos?"
     b.procesar(msg(-5, 111, "/grupo", "group"))
-    assert b.grupo() == -5 and b.destinos() == [111]                     # modo de prueba: solo Guille
-    con.execute("INSERT OR REPLACE INTO parametro VALUES ('asesor_sombra','0')")
-    assert b.destinos() == [-5]
-    i = AS.proponer(con, {"que": "x", "por_que": "y", "quien": "Javi", "impacto_mensual": 1, "como_medir": "z", "revisar": "2027-01-01"})
-    q = lambda de: {"callback_query": {"id": "q", "from": {"id": de}, "data": f"ap:{i}:a", "message": {"chat": {"id": 111}, "message_id": 9, "text": "P"}}}
-    b.procesar(q(222))
+    assert b.grupo() == -5 and b.destinos() == [111]
+    i = AS.proponer(con, {"que": "x", "por_que": "y", "quien": "Javi", "impacto_mensual": 1, "como_medir": "z", "revisar": "2027-01-01"})["id"]
+    q = lambda de, data: {"callback_query": {"id": "q", "from": {"id": de}, "data": data, "message": {"chat": {"id": 111}, "message_id": 9, "text": "P"}}}
+    b.procesar(q(222, f"ap:{i}:a"))
     assert "aprueba Guille" in tg.enviados[-1][1]
-    b.procesar(q(111))
-    assert con.execute("SELECT estado FROM decision WHERE id=?", (i,)).fetchone()[0] == "decidida"
+    b.procesar(q(111, f"ap:{i}:a"))
+    assert "le llega por el bot de operación a Javi" in tg.editados[-1][2]
+    assert con.execute("SELECT para FROM tarea WHERE decision_id=?", (i,)).fetchone()[0] == "javi"
+    j = AS.proponer(con, {"que": "otra", "por_que": "y", "quien": "Guille", "impacto_mensual": 1, "como_medir": "z", "revisar": "2027-01-01"})["id"]
+    b.procesar(q(111, f"ap:{j}:d"))
+    assert tg.editados[-1][3][0][0]["callback_data"].startswith(f"mo:{j}:")
+    b.procesar(q(111, f"mo:{j}:n"))
+    assert "otra" in M.leer(con, "rechazos.md")
 
 
 def test_pagina_asesor(tmp_path, monkeypatch):
@@ -135,16 +211,19 @@ def test_pagina_asesor(tmp_path, monkeypatch):
     c, con = client(tmp_path)
     csrf = login(c)
     r = c.get("/asesor")
-    assert r.status_code == 200 and "Pregúntale" in r.text and "Modo de prueba" in r.text
+    assert r.status_code == 200 and "Pregúntale" in r.text and "estrategia.md" in r.text
+
     def falso(con, q, chat_id=0, **k):
         AS.guardar_msg(con, chat_id, "user", q)
-        AS.guardar_msg(con, chat_id, "assistant", "El latte deja 58%. " + "x" * 5000)      # largo: no cabe en la cookie
-        return {"texto": "El latte deja 58%.", "usd": 0.02, "modelo": "claude-sonnet-5-5", "aviso": None, "propuestas": []}
+        AS.guardar_msg(con, chat_id, "assistant", "El latte deja 58%. " + "x" * 5000)
+        return {"texto": "El latte deja 58%.", "usd": 0.02, "modelo": "claude-opus-5-5", "aviso": None, "propuestas": []}
     monkeypatch.setattr(AS, "preguntar", falso)
     c.post("/asesor", data={"csrf": csrf, "accion": "preguntar", "pregunta": "¿margen del latte?"})
     t = c.get("/asesor").text
     assert "El latte deja 58%." in t and "Tú: ¿margen del latte?" in t
     c.post("/asesor", data={"csrf": csrf, "accion": "nueva"})
     assert "El latte deja 58%." not in c.get("/asesor").text
+    c.post("/asesor", data={"csrf": csrf, "accion": "memoria", "ruta": "competencia.md", "contenido": "Robusta: latte $3.800"})
+    assert M.leer(con, "competencia.md") == "Robusta: latte $3.800"
     c.post("/asesor", data={"csrf": csrf, "accion": "ajustes", "tope": "30"})
     assert AS.tope(con) == 30 and "Activo" in c.get("/asesor").text

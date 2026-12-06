@@ -248,10 +248,15 @@ Precios Lazzy (dic 2026): espresso $2.490; americano, flat white y cortado $2.99
 
 
 def ficha(con):
+    """La ficha vive en la memoria del asesor (negocio.md); se edita también desde Negocio → Ficha."""
+    from . import memoria as M
+    t = M.leer(con, "negocio.md")
+    if t is not None:
+        return t
     r = con.execute("SELECT valor FROM parametro WHERE clave='ficha_negocio'").fetchone()
     return r[0] if r else FICHA
 
 
-def guardar_ficha(con, texto):
-    con.execute("INSERT OR REPLACE INTO parametro VALUES ('ficha_negocio', ?)", (texto.strip(),))
-    con.commit()
+def guardar_ficha(con, texto, por="panel"):
+    from . import memoria as M
+    M.escribir(con, "negocio.md", texto[:M.MAX], por)

@@ -20,7 +20,9 @@
 <div class="dec-que">{{d.que}}</div>
 <dl class="dec-dl">{% if d.por_que %}<div><dt>Por qué</dt><dd>{{d.por_que}}</dd></div>{% endif %}{% if d.como_medir %}<div><dt>Cómo se mide</dt><dd>{{d.como_medir}}{% if d.revisar %} (revisar el {{d.revisar[8:10]|int}} {{meses[d.revisar[5:7]|int - 1]}}){% endif %}</dd></div>{% endif %}</dl>
 <div class="fila acciones-as">{% if d.estado == 'propuesta' %}
-<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{d.id}}"><button class="btn mini" name="accion" value="aprobar">Aprobar</button> <button class="btn sec mini" name="accion" value="descartar">Descartar</button></form>{% endif %}
+<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{d.id}}"><button class="btn mini" name="accion" value="aprobar">Aprobar</button>
+<select name="motivo" aria-label="Motivo del descarte"><option value="">Descartar porque…</option>{% for k, v in motivos.items() %}<option value="{{k}}">{{v}}</option>{% endfor %}</select>
+<button class="btn sec mini" name="accion" value="descartar">Descartar</button></form>{% endif %}
 <form method="post" class="calif"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="calificar"><input type="hidden" name="id" value="{{d.id}}">
 <select name="valor" onchange="this.form.submit()" aria-label="¿Fue útil?"><option value="" {{'selected' if not d.calificacion}}>¿Útil?</option>{% for v in ('útil','no útil') %}<option {{'selected' if d.calificacion == v}}>{{v}}</option>{% endfor %}</select></form></div>
 </li>{% endfor %}</ul>
@@ -38,11 +40,17 @@
 <div class="d">{{uso.n}} consultas{% for t in uso.por_tipo %} · {{t.tipo}} {{t.n}} (US${{('%.2f'|format(t.usd or 0))|replace('.',',')}}){% endfor %}. Al llegar al tope responde con un modelo más simple, no se apaga.</div></div>
 </section></div>
 
-<details class="plegado bloque"><summary><h2>Lo que el asesor recuerda</h2></summary>
-<p class="sub">Aprendizajes que guardó en conversaciones. Los lee siempre. Borra los que estén mal.</p>
-<ul class="ev-lista">{% for a in aprendizajes %}<li><div class="ev-c">{{a.texto}}<div class="nota">{{a.fecha[8:10]|int}} {{meses[a.fecha[5:7]|int - 1]}}</div></div>
-<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="olvidar"><input type="hidden" name="id" value="{{a.id}}"><button class="x" aria-label="Borrar" onclick="return confirm('¿Que lo olvide?')">×</button></form></li>
-{% else %}<li class="nota">Nada todavía.</li>{% endfor %}</ul></details>
+{% if tareas %}<section class="bloque"><h2>Tareas de lo aprobado</h2><p class="sub">Le llegan a cada uno por el bot de operación con un botón «Hecho». Desde ese día el asesor mide si funcionó.</p>
+<ul class="ev-lista">{% for t in tareas %}<li><div class="ev-c"><b>{{t.para|capitalize}}</b>: {{t.texto}} <span class="estado e-{{'hecha' if t.estado == 'hecha' else 'propuesta'}}">{{t.estado}}</span>
+<div class="nota">Decisión #{{t.decision_id}} · {{'hecha el ' ~ t.hecho[8:10] ~ '/' ~ t.hecho[5:7] if t.hecho else ('enviada' if t.enviado else 'por enviar')}}</div></div></li>{% endfor %}</ul></section>{% endif %}
+
+<section class="bloque"><h2>Su memoria</h2>
+<p class="sub">Lo que el asesor sabe del negocio y lee en cada conversación. Él la va actualizando; si algo está mal, corrígelo aquí. Es información, no órdenes: nada escrito acá le cambia sus reglas.</p>
+{% for f in memoria %}<details class="mem"><summary><b>{{f.ruta}}</b> <span class="nota">{{f.largo}} caracteres · {{f.actualizado[8:10]|int}} {{meses[f.actualizado[5:7]|int - 1]}} · {{f.por or ''}}</span></summary>
+<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="memoria"><input type="hidden" name="ruta" value="{{f.ruta}}">
+<textarea name="contenido" rows="12" class="ficha-t" aria-label="{{f.ruta}}">{{f.contenido}}</textarea>
+<p><button class="btn mini">Guardar</button> <button class="btn sec mini" name="borrar" value="1" onclick="return confirm('¿Borrar {{f.ruta}}? Queda en el historial.')">Borrar archivo</button></p></form></details>{% endfor %}
+</section>
 
 <details class="plegado bloque"><summary><h2>Ajustes</h2></summary>
 <form method="post" class="ev-form"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="ajustes">
