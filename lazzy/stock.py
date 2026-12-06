@@ -156,6 +156,7 @@ def ajustes(con, cfg):
     por = _conteos(con)
     ent, sal = _movimientos(con, set(por))
     costos = cfg["costo_producto"]
+    hasta = ventas_hasta(con)
     out = []
     for p, cs in por.items():
         for a, b in zip(cs, cs[1:]):
@@ -165,8 +166,34 @@ def ajustes(con, cfg):
             c = (costos.get(p) or {}).get("costo")
             out.append({"producto": p, "fecha": b["fecha"], "desde": a["fecha"], "antes": a["cantidad"], "entradas": e, "ventas": s,
                         "esperado": esperado, "contado": b["cantidad"], "dif": dif, "costo": c,
-                        "valor": round(dif * c) if c is not None else None})
+                        "valor": round(dif * c) if c is not None else None,
+                        "pendiente": _faltan_dias(hasta, b["corte"])})
     return sorted(out, key=lambda x: (x["fecha"], x["producto"]), reverse=True)
+
+
+def _faltan_dias(hasta, corte):
+    """¿Hay días abiertos (lunes a sábado) después de la última venta cargada y hasta el corte del conteo?"""
+    if not hasta:
+        return True
+    d, fin = date.fromisoformat(hasta) + timedelta(days=1), date.fromisoformat(corte)
+    while d <= fin:
+        if d.weekday() != 6:
+            return True
+        d += timedelta(days=1)
+    return False
+
+
+def ventas_hasta(con):
+    """Último día con ventas de FUDO cargadas."""
+    return con.execute("SELECT MAX(fecha) FROM venta_producto").fetchone()[0]
+
+
+def falta_ventas(con):
+    """Si el último stock subido refleja ventas que todavía no están cargadas, el día hasta el que faltan (si no, None).
+    Mientras falten, esa comparación no cuenta como merma: el panel no sabe qué se vendió."""
+    r = con.execute("SELECT MAX(corte) FROM stock_conteo WHERE origen='archivo'").fetchone()[0]
+    h = ventas_hasta(con)
+    return r if r and _faltan_dias(h, r) else None
 
 
 def merma_mes(con, periodo, cfg):
@@ -175,7 +202,7 @@ def merma_mes(con, periodo, cfg):
         return 0
     por = {}
     for a in ajustes(con, cfg):
-        if a["fecha"][:7] == periodo and a["valor"] is not None:
+        if a["fecha"][:7] == periodo and a["valor"] is not None and not a["pendiente"]:
             por[a["producto"]] = por.get(a["producto"], 0) + a["valor"]
     return -sum(v for v in por.values() if v < 0)
 

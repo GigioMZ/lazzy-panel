@@ -164,7 +164,7 @@ def test_stock_suma_facturas_resta_ventas_y_mide_merma():
     e = ST.estado(con, cfg, hoy=date(2026, 11, 10))[0]
     assert (e["entradas"], e["ventas"], e["esperado"], e["valor"]) == (20, 10, 15, 15000)       # 5 + 20 - 8 - 2 del combo
     assert ST.vista_previa(con, cfg, [{"producto": "Brownies", "cantidad": 12}]) == [("Brownies", 15, 12)]
-    ST.guardar(con, [{"producto": "Brownies", "cantidad": 12, "minimo": 4}], "2026-11-10", "2026-11-10")
+    ST.guardar(con, [{"producto": "Brownies", "cantidad": 12, "minimo": 4}], "2026-11-10", "2026-11-04")
     a = ST.ajustes(con, cfg)[0]
     assert (a["esperado"], a["contado"], a["dif"], a["valor"]) == (15, 12, -3, -3000)
     assert ST.merma_mes(con, "2026-11", cfg) == 3000 and ST.valor(con, cfg, "2026-11-30") == 12000

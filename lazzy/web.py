@@ -649,7 +649,7 @@ def stock_page(request: Request, v: str = ""):
     con = db()
     cfg = F.load_cfg(con)
     filas = ST.estado(con, cfg)
-    aj = [a for a in ST.ajustes(con, cfg) if abs(a["dif"]) >= 1][:60]
+    aj = [a for a in ST.ajustes(con, cfg) if abs(a["dif"]) >= 1 and not a["pendiente"]][:60]
     ult = con.execute("SELECT MAX(fecha) FROM stock_conteo").fetchone()[0]
     marcados = {p for p, a in VT.ajustes(con).items() if a.get("proveedor") == "SIN_FACTURA"}
     activos = {f["producto"] for f in filas if f["activo"]}
@@ -667,7 +667,8 @@ def stock_page(request: Request, v: str = ""):
                 ajuste=ajuste, provs=provs, dias_prov=[(g["rut"], g["nombre"], g["dias"], g["minimo"]) for g in pedidos if g["rut"] and g["rut"] != "SIN_FACTURA"],
                 mensaje_pedido=PD.mensaje, sug=ST.sugerencias(con), entradas=entradas, prods=[p for p in ST.productos(con) if p in activos] or ST.productos(con),
                 hoy=date.today().isoformat(), msg=request.session.pop("msg", None), filas=filas, ajustes=aj, ultimo=ult, sin_vinculo=sin_vinculo,
-                valor=sum(f["valor"] or 0 for f in filas), merma=ST.merma_mes(con, mes, cfg), mes=mes,
+                valor=sum(f["valor"] or 0 for f in filas), merma=ST.merma_mes(con, mes, cfg), mes=mes, falta_ventas=ST.falta_ventas(con),
+                ventas_hasta=ST.ventas_hasta(con),
                 dias=(date.today() - date.fromisoformat(ult)).days if ult else None)
 
 

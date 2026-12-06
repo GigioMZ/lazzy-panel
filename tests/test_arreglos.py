@@ -129,3 +129,23 @@ def test_unir_productos_pasa_el_historial():
     assert q[0] == 6 and q[1] == 2
     assert not con.execute("SELECT 1 FROM venta_producto WHERE producto='Filtrados (V60)'").fetchone()
     assert AL.nombre(con, "Filtrados (V60)") == "Filtrado"
+
+
+
+def test_merma_espera_las_ventas_del_periodo_contado():
+    """Un stock que refleja días sin ventas cargadas no genera merma hasta que lleguen esas ventas."""
+    from lazzy import stock as ST
+    con = connect(":memory:")
+    ins = lambda d, q: con.execute("INSERT INTO venta_producto VALUES (?,'Pastelería','Brownie',?,?)", (d, q, q * 2000))
+    ins("2026-11-30", 2)
+    con.execute("INSERT INTO producto_costo VALUES ('Brownie',1000,'manual',NULL)")
+    ST.guardar(con, [{"producto": "Brownie", "cantidad": 10}], fecha="2026-11-29", corte="2026-11-29")
+    ST.guardar(con, [{"producto": "Brownie", "cantidad": 3}], fecha="2026-12-05", corte="2026-12-05")
+    cfg = F.load_cfg(con)
+    assert ST.falta_ventas(con) == "2026-12-05" and ST.merma_mes(con, "2026-12", cfg) == 0
+    for d in ("2026-12-01", "2026-12-02", "2026-12-03", "2026-12-05"):
+        ins(d, 1)
+    assert ST.falta_ventas(con) is None
+    assert ST.merma_mes(con, "2026-12", cfg) == 1000      # esperado 10-2-4 = 4, contado 3
+    # el domingo cerrado no deja la merma pendiente
+    assert not ST._faltan_dias("2026-12-05", "2026-12-06") and ST._faltan_dias("2026-12-05", "2026-12-07")
