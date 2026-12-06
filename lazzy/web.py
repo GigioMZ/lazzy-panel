@@ -39,6 +39,7 @@ from . import proveedores as PV
 from . import seguimiento as S
 from . import ayuda as AY
 from . import rendimiento as RD
+from . import contexto as K
 from .auth import check_password
 from .db import connect
 from .glosario import CAT_NOMBRE, CATEGORIAS_UI, GLOSARIO, GRUPO_NOMBRE
@@ -90,6 +91,7 @@ NAV = [("Inicio", [("/", "Inicio")]),
        ("Equipo", [("/turnos", "Turnos")]),
        ("Resultados", [("/resultados", "Estado de resultados"), ("/mes", "Cierre del mes"), ("/impuestos", "IVA y F29"),
                        ("/simulador", "Simulador")]),
+       ("Negocio", [("/calendario", "Calendario y clima"), ("/bitacora", "Bitácora de decisiones")]),
        ("Configuración", [("/cargar", "Subir archivos"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios"), ("/ayuda", "Ayuda")])]
 # páginas de detalle que viven dentro de una sub-pestaña
 DETALLE = {"/receta": "/productos", "/proveedor": "/compras"}
@@ -1184,3 +1186,68 @@ async def cargar_confirmar(request: Request):
         shutil.rmtree(PENDIENTES / pend["token"], ignore_errors=True)
     request.session["msgs"] = msgs
     return RedirectResponse("/cargar", 303)
+
+
+@app.get("/calendario", response_class=HTMLResponse)
+def calendario_page(request: Request):
+    user(request)
+    con = db()
+    hoy = date.today()
+    if not con.execute("SELECT 1 FROM calendario WHERE origen='auto' LIMIT 1").fetchone():
+        K.sembrar(con, hoy)
+    cl = K.clima(con, hoy - timedelta(days=120), hoy + timedelta(days=7))
+    prox = K.eventos(con, hoy, hoy + timedelta(days=90))
+    pas = [dict(e, ef=K.efecto(con, e["fecha"], e.get("medir"))) for e in reversed(K.eventos(con, hoy - timedelta(days=120), hoy - timedelta(days=1)))
+           if not e["hasta"] or e["hasta"] == e["fecha"]]
+    semana = [{"fecha": hoy + timedelta(days=i), "clima": cl.get((hoy + timedelta(days=i)).isoformat())} for i in range(7)]
+    lluvia = [(f, c) for f, c in sorted(cl.items(), reverse=True) if f < hoy.isoformat() and (c.get("lluvia") or 0) >= 1][:12]
+    act = (con.execute("SELECT valor FROM parametro WHERE clave='contexto_actualizado'").fetchone() or [None])[0]
+    return page(request, "calendario.html", prox=prox, pas=pas, semana=semana, cl=cl, lluvia=lluvia, act=act, tipos=K.TIPOS,
+                dias=K.DIAS, hoy=hoy.isoformat(), msg=request.session.pop("msg", None),
+                efectos={f: K.efecto(con, f) for f, _ in lluvia})
+
+
+@app.post("/calendario")
+async def calendario_post(request: Request):
+    f = await form(request)
+    con = db()
+    acc = f.get("accion")
+    if acc == "borrar":
+        con.execute("DELETE FROM calendario WHERE id=?", (int(f["id"]),))
+        con.commit()
+    elif acc == "actualizar":
+        r = K.actualizar(con, forzar=True)
+        request.session["msg"] = (f"Listo: {r['clima']} días de clima y {r['feriados']} feriados nuevos."
+                                  + (" No se pudo: " + "; ".join(r["errores"]) if r["errores"] else ""))
+    else:
+        fecha, nombre = str(f.get("fecha") or ""), str(f.get("nombre") or "").strip()
+        if fecha and nombre:
+            K.agregar(con, fecha, nombre, str(f.get("tipo") or "propio"), hasta=str(f.get("hasta") or "") or None,
+                      nota=str(f.get("nota") or "").strip() or None, medir=str(f.get("medir") or "").strip() or None)
+            con.commit()
+    return RedirectResponse("/calendario", 303)
+
+
+@app.get("/bitacora", response_class=HTMLResponse)
+def bitacora_page(request: Request):
+    user(request)
+    con = db()
+    return page(request, "bitacora.html", rows=K.decisiones(con), revisar={d["id"] for d in K.por_revisar(con)},
+                hoy=date.today().isoformat())
+
+
+@app.post("/bitacora")
+async def bitacora_post(request: Request):
+    f = await form(request)
+    con = db()
+    g = lambda k: (str(f.get(k) or "").strip() or None)
+    if f.get("accion") == "borrar":
+        con.execute("DELETE FROM decision WHERE id=?", (int(f["id"]),))
+    elif f.get("id"):
+        con.execute("UPDATE decision SET fecha=?, que=?, por_que=?, esperado=?, revisar=?, resultado=?, estado=? WHERE id=?",
+                    (g("fecha"), g("que"), g("por_que"), g("esperado"), g("revisar"), g("resultado"), g("estado") or "decidida", int(f["id"])))
+    elif g("que"):
+        K.anotar(con, g("que"), quien=request.session.get("user"), por_que=g("por_que"), esperado=g("esperado"),
+                 revisar=g("revisar"), fecha=g("fecha"))
+    con.commit()
+    return RedirectResponse("/bitacora", 303)

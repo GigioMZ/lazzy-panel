@@ -111,6 +111,13 @@ def contexto(con, hoy=None):
     ivas = F.iva_mes(con, cur, cfg)
     out.append(f"IVA estimado {cur} hasta ahora: débito {I.clp(ivas['debito'])}, crédito {I.clp(ivas['credito'])}, PPM {I.clp(ivas['ppm'])}, "
                f"F29 estimado {I.clp(ivas['f29_estimado'])}. IVA {iva * 100:.0f}%.")
+    try:
+        from . import contexto as K
+        k = K.resumen(con, hoy)
+        if k:
+            out.append(k)
+    except Exception:
+        pass
     return "\n".join(out)
 
 

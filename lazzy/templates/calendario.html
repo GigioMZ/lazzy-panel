@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% block title %}Calendario y clima{% endblock %}{% block main %}
+<div class="cab"><h1>Calendario y clima</h1></div>
+<p class="sub">Eventos propios, fechas comerciales, feriados y el clima de La Florida. Sirve para explicar por qué un día vendió distinto y para medir cada evento contra días normales. El clima y los feriados se actualizan solos cada día{% if act %} (última vez: {{act[8:10]}}/{{act[5:7]}}){% endif %}.</p>
+{% if msg %}<p class="aviso ok">{{msg}}</p>{% endif %}
+
+<section class="bloque"><h2>Esta semana</h2>
+{% if semana|selectattr('clima')|list %}<div class="tabla"><table><tr>{% for d in semana %}<th>{{dias[d.fecha.weekday()][:3]|capitalize}} {{d.fecha.day}}</th>{% endfor %}</tr>
+<tr>{% for d in semana %}<td>{% if d.clima %}{{d.clima.tmax|round|int}}°{% if (d.clima.lluvia or 0) >= 1 %}<br><span class="nota">lluvia {{d.clima.lluvia|round|int}} mm</span>{% endif %}{% else %}—{% endif %}</td>{% endfor %}</tr></table></div>
+{% else %}<p class="nota">Todavía no hay pronóstico cargado.</p>{% endif %}
+<form method="post" class="fila"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="actualizar"><button class="btn sec mini">Actualizar clima y feriados ahora</button></form></section>
+
+<section class="bloque"><h2>Próximos 90 días</h2>
+<div class="tabla"><table><tr><th>Fecha</th><th class="l">Evento</th><th class="l">Tipo</th><th class="l">Nota</th><th></th></tr>
+{% for e in prox %}<tr><td>{{e.fecha[8:10]}}/{{e.fecha[5:7]}}{% if e.hasta and e.hasta != e.fecha %} al {{e.hasta[8:10]}}/{{e.hasta[5:7]}}{% endif %}</td><td class="l"><b>{{e.nombre}}</b>{% if cl.get(e.fecha) %} <span class="nota">{{cl[e.fecha].tmax|round|int}}°</span>{% endif %}</td>
+<td class="l">{{tipos.get(e.tipo, e.tipo)}}</td><td class="l nota">{{e.nota or ''}}{% if e.medir %} · se mide «{{e.medir}}»{% endif %}</td>
+<td><form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="borrar"><input type="hidden" name="id" value="{{e.id}}"><button class="btn sec mini" onclick="return confirm('¿Borrar «{{e.nombre}}»?')">Borrar</button></form></td></tr>
+{% else %}<tr><td colspan="5" class="nota">Nada en los próximos 90 días.</td></tr>{% endfor %}
+<tr class="falta"><form method="post"><input type="hidden" name="csrf" value="{{csrf}}">
+<td><input type="date" name="fecha" required aria-label="Fecha"><br><input type="date" name="hasta" aria-label="Hasta (opcional)" title="Hasta (opcional)"></td>
+<td class="l"><input name="nombre" placeholder="Evento nuevo" required aria-label="Nombre del evento"></td>
+<td class="l"><select name="tipo" aria-label="Tipo">{% for k, v in tipos.items() %}<option value="{{k}}">{{v}}</option>{% endfor %}</select></td>
+<td class="l"><input name="nota" placeholder="Qué se hace" aria-label="Nota"><br><input name="medir" placeholder="Producto a medir (ej. filtrad)" aria-label="Producto a medir"></td>
+<td><button class="btn">Agregar</button></td></form></tr></table></div>
+<p class="nota">«Producto a medir» es parte del nombre en FUDO: «filtrad» cuenta Filtrado y Filtrados. Así el panel compara también esas unidades.</p></section>
+
+<section class="bloque"><h2>Cómo resultaron</h2>
+<p class="sub">Cada evento de un día contra el promedio de los mismos días de la semana anteriores, sin feriados ni otros eventos. Con IVA.</p>
+<div class="tabla"><table><tr><th>Fecha</th><th class="l">Evento</th><th>Venta</th><th>Día normal</th><th>Diferencia</th><th>Ventas</th><th>Producto medido</th><th>Clima</th></tr>
+{% for e in pas %}{% set ef = e.ef %}<tr><td>{{e.fecha[8:10]}}/{{e.fecha[5:7]}}</td><td class="l">{{e.nombre}}</td>
+{% if ef %}<td>{{ef.venta|clp}}</td><td class="nota">{{ef.base|clp}} ({{ef.n_base}} {{ef.dia}})</td><td><span class="delta {{'sube' if ef.dif_pct >= 0 else 'baja'}}">{{'+' if ef.dif_pct > 0}}{{ef.dif_pct}}%</span></td>
+<td>{{ef.tickets}} <span class="nota">vs {{ef.base_tickets}}</span></td><td>{% if ef.medir %}{{ef.unidades|round|int}} <span class="nota">vs {{ef.base_unidades}}</span>{% else %}—{% endif %}</td>
+{% else %}<td colspan="5" class="nota">{% if e.tipo == 'feriado' %}Cerrado o sin ventas cargadas{% else %}Sin ventas cargadas de ese día{% endif %}</td>{% endif %}
+<td class="nota">{% if cl.get(e.fecha) %}{{cl[e.fecha].tmax|round|int}}°{% if (cl[e.fecha].lluvia or 0) >= 1 %}, lluvia{% endif %}{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="nota">Aparecen cuando pase un evento y se suban sus ventas.</td></tr>{% endfor %}</table></div></section>
+
+{% if lluvia %}<section class="bloque"><h2>Días con lluvia</h2><p class="sub">Últimos 120 días, contra los mismos días de la semana sin evento.</p>
+<div class="tabla"><table><tr><th>Fecha</th><th>Lluvia</th><th>Venta</th><th>Diferencia</th></tr>
+{% for f, c in lluvia %}{% set ef = efectos.get(f) %}<tr><td>{{f[8:10]}}/{{f[5:7]}}</td><td>{{c.lluvia|round|int}} mm</td><td>{{ef.venta|clp if ef else '—'}}</td>
+<td>{% if ef %}<span class="delta {{'sube' if ef.dif_pct >= 0 else 'baja'}}">{{'+' if ef.dif_pct > 0}}{{ef.dif_pct}}%</span>{% else %}<span class="nota">cerrado o sin datos</span>{% endif %}</td></tr>{% endfor %}</table></div></section>{% endif %}
+{% endblock %}

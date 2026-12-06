@@ -233,7 +233,34 @@ def _m16(con):
     con.execute("CREATE TABLE IF NOT EXISTS producto_alias(viejo TEXT PRIMARY KEY, nuevo TEXT NOT NULL)")
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16]
+def _m17(con):
+    """Memoria del negocio: eventos, clima y bitácora de decisiones."""
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS calendario(id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, hasta TEXT, nombre TEXT NOT NULL, tipo TEXT NOT NULL,
+        nota TEXT, medir TEXT, origen TEXT, creado TEXT);
+    CREATE INDEX IF NOT EXISTS ix_calendario_fecha ON calendario(fecha);
+    CREATE TABLE IF NOT EXISTS clima(fecha TEXT PRIMARY KEY, tmax REAL, tmin REAL, lluvia REAL, codigo INTEGER, fuente TEXT);
+    CREATE TABLE IF NOT EXISTS decision(id INTEGER PRIMARY KEY, fecha TEXT NOT NULL, que TEXT NOT NULL, por_que TEXT, quien TEXT,
+        esperado TEXT, revisar TEXT, resultado TEXT, estado TEXT DEFAULT 'decidida', origen TEXT, creado TEXT);
+    """)
+    ahora = "2026-12-06T00:00:00"
+    con.executemany("INSERT INTO calendario(fecha,hasta,nombre,tipo,nota,medir,origen,creado) VALUES (?,?,?,?,?,?,?,?)", [
+        ("2026-12-11", None, "Aniversario Lazzy (2026)", "propio", "Evento de filtrados y música en vivo", "filtrad", "plan", ahora),
+        ("2026-08-01", "2026-08-31", "Mes viral (TikTok de un cliente)", "hito", "Un cliente anónimo publicó en TikTok", None, "plan", ahora)])
+    con.executemany("INSERT INTO decision(fecha,que,por_que,quien,esperado,revisar,estado,origen,creado) VALUES (?,?,?,?,?,?,?,?,?)", [
+        ("2026-12-05", "Foco solo en el local, sin delivery", "Se probó 2 años: casi no salían pedidos y costaba extra en FUDO",
+         "Guille", None, None, "decidida", "plan", ahora),
+        ("2026-12-05", "Anuncios: $50.000 al mes, partiendo por Google", "Instagram lo maneja Guille por eventos",
+         "Guille", "Medir el costo de cada «cómo llegar»", "2027-02-28", "decidida", "plan", ahora),
+        ("2026-12-05", "Descuento «Vecinos» separado del de fidelidad en FUDO", "Para medir cada uno por separado",
+         "Guille", None, None, "hecha", "plan", ahora),
+        ("2026-12-05", "Tarjeta digital: 8 sellos, 2 de regalo al inscribirse, galleta en el 4°, café gratis en el 8°",
+         "Estudios de fidelidad (plan, Etapa 7)", "Guille", "Al 2° mes, 1 de cada 5 llega al café gratis", None, "decidida", "plan", ahora),
+        ("2026-12-11", "Aniversario: evento de filtrados y música en vivo", None, "Guille",
+         "Vender más que un viernes normal y más filtrados", "2026-12-15", "decidida", "plan", ahora)])
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17]
 
 
 def migrar(con):

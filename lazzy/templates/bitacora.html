@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% block title %}Bitácora de decisiones{% endblock %}{% block main %}
+<div class="cab"><h1>Bitácora de decisiones</h1></div>
+<p class="sub">Qué se decidió, por qué y qué se esperaba. Es la memoria del negocio: el asesor la lee para no repetir pruebas y para medir si una decisión funcionó. Desde el bot: «anota: desde hoy el chai sube a $3.990 porque subió el proveedor».</p>
+{% if revisar %}<p class="aviso">Hay {{revisar|length}} decisión{{'es' if revisar|length > 1}} con fecha de revisión cumplida: anota el resultado.</p>{% endif %}
+<div class="tabla bloque"><table><tr><th>Fecha</th><th class="l">Qué se decidió</th><th class="l">Por qué</th><th class="l">Qué se espera</th><th>Revisar el</th><th class="l">Resultado</th><th class="l">Estado</th><th></th></tr>
+{% for r in rows %}<tr{% if r.id in revisar %} class="falta"{% endif %}><form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{r.id}}">
+<td><input type="date" name="fecha" value="{{r.fecha}}" aria-label="Fecha"><br><span class="nota">{{r.quien or ''}}</span></td>
+<td class="l"><textarea name="que" rows="2" aria-label="Qué se decidió">{{r.que}}</textarea></td>
+<td class="l"><textarea name="por_que" rows="2" aria-label="Por qué">{{r.por_que or ''}}</textarea></td>
+<td class="l"><textarea name="esperado" rows="2" aria-label="Qué se espera">{{r.esperado or ''}}</textarea></td>
+<td><input type="date" name="revisar" value="{{r.revisar or ''}}" aria-label="Revisar el"></td>
+<td class="l"><textarea name="resultado" rows="2" placeholder="Qué pasó" aria-label="Resultado">{{r.resultado or ''}}</textarea></td>
+<td class="l"><select name="estado" aria-label="Estado">{% for e in ('propuesta','decidida','hecha','funcionó','no funcionó','revertida') %}<option {{'selected' if r.estado == e}}>{{e}}</option>{% endfor %}</select></td>
+<td><button class="btn sec mini">Guardar</button> <button class="btn sec mini" name="accion" value="borrar" onclick="return confirm('¿Borrar esta decisión de la bitácora?')">Borrar</button></td></form></tr>{% endfor %}
+<tr class="falta"><form method="post"><input type="hidden" name="csrf" value="{{csrf}}">
+<td><input type="date" name="fecha" value="{{hoy}}" aria-label="Fecha"></td>
+<td class="l"><textarea name="que" rows="2" placeholder="Decisión nueva" required aria-label="Qué se decidió"></textarea></td>
+<td class="l"><textarea name="por_que" rows="2" aria-label="Por qué"></textarea></td>
+<td class="l"><textarea name="esperado" rows="2" aria-label="Qué se espera"></textarea></td>
+<td><input type="date" name="revisar" aria-label="Revisar el"></td><td></td><td></td><td><button class="btn">Anotar</button></td></form></tr></table></div>
+<p class="nota">Los cambios de precio quedan solos en <a href="/seguimiento">Historial de cambios</a>; aquí van las decisiones que no se ven en los datos.</p>
+{% endblock %}

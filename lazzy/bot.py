@@ -1,6 +1,7 @@
 """Bot de Telegram de Lazzy. Ejecutar: python -m lazzy.bot
 Variables: TELEGRAM_TOKEN, ANTHROPIC_API_KEY, LAZZY_DB, LAZZY_ARCHIVOS (opcional), LAZZY_MODELO (opcional)."""
 import json
+import re
 import logging
 import os
 import secrets
@@ -24,6 +25,7 @@ from . import seguimiento as S
 from . import pedidos as PD
 from . import stock as ST
 from . import vitrina as VT
+from . import contexto as K
 from .db import connect
 from .glosario import CATEGORIAS_UI
 from .importers.fudo_report import import_fudo_productos, import_fudo_report
@@ -31,6 +33,8 @@ from .importers.rcv import import_rcv_compras, periodo_from_filename
 
 log = logging.getLogger("lazzy.bot")
 ZONA = ZoneInfo("America/Santiago")
+ANOTA = re.compile(r"^\s*/?anot[ae]r?\b\s*:?\s*", re.I)
+
 AYUDA = """Hola, soy el bot de Lazzy. Me puedes mandar:
 
 • Facturas en PDF o foto: las leo, te muestro lo que entendí y las guardo cuando confirmes.
@@ -46,6 +50,7 @@ AYUDA = """Hola, soy el bot de Lazzy. Me puedes mandar:
   y el último día te aviso lo que quedaría, con una idea para venderlo. Si quedan menos: "en vitrina quedan 2 cheesecake berries".
 • Pedidos: /pedido arma lo que hay que pedir a cada proveedor según lo que se vende, listo para copiar. "/pedido cake" para uno.
 • Preguntas: "¿cuánto vendimos la semana pasada?", "¿qué producto deja menos?", "¿cómo va el mes contra la meta?".
+• Bitácora: "anota: desde hoy el chai sube a $3.990 porque subió el proveedor". Queda en el panel, en Negocio.
 
 Además te aviso solo si un proveedor sube un precio, si un día vendió muy bajo lo normal, si no llega la factura de
 un proveedor habitual, si el mes va bajo la meta o si algo queda bajo su stock mínimo.
@@ -179,6 +184,12 @@ class Bot:
             if low.startswith("/pedido") or low.startswith("pedido ") or low in ("pedido", "qué pedimos", "que pedimos", "qué pido", "que pido"):
                 arg = texto.split(maxsplit=1)[1] if len(texto.split(maxsplit=1)) > 1 and low.startswith(("/pedido", "pedido")) else ""
                 return self.tg.enviar(chat, texto_pedido(self.con, arg))
+            if ANOTA.match(texto):
+                que = ANOTA.sub("", texto).strip()
+                if not que:
+                    return self.tg.enviar(chat, 'Escribe la decisión después de «anota:», por ejemplo: "anota: desde hoy el chai sube a $3.990".')
+                i = K.anotar(self.con, que, quien=usuario, origen="bot")
+                return self.tg.enviar(chat, f"Anotado en la bitácora (#{i}). Si quieres, agrégale qué esperas y cuándo revisarlo en el panel: Negocio → Bitácora.")
             if m.get("document"):
                 return self.documento(chat, usuario, m["document"])
             if m.get("photo"):
@@ -676,6 +687,10 @@ def main():
                 log.info("cambiaron las claves; reiniciando")
                 raise SystemExit(0)
             ahora = datetime.now(ZONA)
+            try:
+                K.actualizar(con, ahora.date())       # clima y feriados, una vez al día
+            except Exception:
+                log.exception("no se pudo actualizar clima y feriados")
             if AL.toca(con, ahora):
                 AL.revisar(con, ahora.date())
                 enviar_recordatorios(con, tg, ahora.date())
