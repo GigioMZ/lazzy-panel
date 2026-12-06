@@ -117,6 +117,9 @@ BUSQUEDA_WEB = {"type": "web_search_20250305", "name": "web_search", "max_uses":
     "type": "approximate", "city": "Santiago", "region": "Región Metropolitana", "country": "CL", "timezone": "America/Santiago"}}
 
 
+DICE_QUE_GUARDO = re.compile(r"\b(lo |la |los |las )?(dej[ée]|qued[óo]) (anotad|guardad|registrad)|\b(anot[ée]|guard[ée]|registr[ée])\b", re.I)
+
+
 class ErrorAsesor(Exception):
     pass
 
@@ -468,7 +471,10 @@ def ejecutar(con, nombre_h, args, turno, usuario="asesor"):
         if nombre_h == "evaluar_decision":
             return evaluar_decision(con, args)
         if nombre_h == "memoria":
-            return M.herramienta(con, args, por=f"asesor ({usuario})")
+            r = M.herramienta(con, args, por=f"asesor ({usuario})")
+            if r.get("ok") and args.get("comando") != "ver":
+                turno["escrituras"] = turno.get("escrituras", 0) + 1
+            return r
         return {"error": f"Herramienta desconocida: {nombre_h}"}
     except Exception as e:
         return {"error": f"{type(e).__name__}: {e}"}
@@ -740,6 +746,8 @@ def preguntar(con, texto, chat_id=0, usuario="", modo="normal", tipo="pregunta",
     _registrar(con, usuario, tipo, modelo, total, usd)
     txt = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip().replace("**", "")
     txt = txt or "No logré armar una respuesta con los datos. Pregúntame más específico."
+    if DICE_QUE_GUARDO.search(txt) and not turno.get("escrituras") and not turno["propuestas"]:
+        txt += "\n\n(Control automático: en esta respuesta no se guardó nada en la memoria. Si querías que quedara anotado, pídemelo de nuevo.)"
     if guardar and chat_id:
         guardar_msg(con, chat_id, "assistant", txt)
     g, t = gasto_mes(con, hoy), tope(con)

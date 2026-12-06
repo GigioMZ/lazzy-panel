@@ -235,3 +235,13 @@ def test_memoria_no_finge_guardar():
     assert "error" in M.herramienta(con, {"comando": "agregar", "archivo": "rechazos.md"})
     assert M.herramienta(con, {"comando": "agregar", "archivo": "rechazos.md", "contenido": "- 2x1 los martes: descartado."})["ok"]
     assert M.leer(con, "rechazos.md") != antes and "2x1" in M.leer(con, "rechazos.md")
+
+
+def test_control_si_dice_que_guardo_sin_guardar(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    con = base()
+    r = AS.preguntar(con, "descarta eso", http=FakeAPI([txt("Listo, lo anoté en la memoria.")]))
+    assert "Control automático" in r["texto"]
+    r = AS.preguntar(con, "descarta eso", http=FakeAPI([uso("m", "memoria", {"comando": "agregar", "archivo": "rechazos.md", "texto": "- x"}),
+                                                       txt("Listo, lo anoté.")]))
+    assert "Control automático" not in r["texto"]
