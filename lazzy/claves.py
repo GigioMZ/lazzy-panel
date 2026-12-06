@@ -33,8 +33,13 @@ def probar_anthropic(clave):
         raise ValueError(f"La clave de Anthropic no funciona (respuesta {r.status_code}). Revísala en console.anthropic.com.")
 
 
-def guardar(token=None, clave=None, probar=True):
+def guardar(token=None, clave=None, probar=True, token_asesor=None):
     actual = leer()
+    if token_asesor:
+        actual["ASESOR_NOMBRE"] = probar_telegram(token_asesor) if probar else actual.get("ASESOR_NOMBRE", "")
+        if actual["ASESOR_NOMBRE"] and actual["ASESOR_NOMBRE"] == actual.get("BOT_NOMBRE"):
+            raise ValueError("Ese es el token del bot de operación. El asesor necesita un bot nuevo de @BotFather.")
+        actual["TELEGRAM_TOKEN_ASESOR"] = token_asesor
     if token:
         actual["BOT_NOMBRE"] = probar_telegram(token) if probar else actual.get("BOT_NOMBRE", "")
         actual["TELEGRAM_TOKEN"] = token
@@ -55,4 +60,4 @@ def guardar(token=None, clave=None, probar=True):
 def estado():
     c = leer()
     return {"telegram": bool(c.get("TELEGRAM_TOKEN")), "anthropic": bool(c.get("ANTHROPIC_API_KEY")),
-            "nombre": c.get("BOT_NOMBRE", "")}
+            "nombre": c.get("BOT_NOMBRE", ""), "asesor": bool(c.get("TELEGRAM_TOKEN_ASESOR")), "asesor_nombre": c.get("ASESOR_NOMBRE", "")}

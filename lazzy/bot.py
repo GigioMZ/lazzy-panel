@@ -50,6 +50,7 @@ AYUDA = """Hola, soy el bot de Lazzy. Me puedes mandar:
   y el último día te aviso lo que quedaría, con una idea para venderlo. Si quedan menos: "en vitrina quedan 2 cheesecake berries".
 • Pedidos: /pedido arma lo que hay que pedir a cada proveedor según lo que se vende, listo para copiar. "/pedido cake" para uno.
 • Preguntas: "¿cuánto vendimos la semana pasada?", "¿qué producto deja menos?", "¿cómo va el mes contra la meta?".
+• Para análisis y decisiones (precios, ofertas, qué cambiar) está el bot del asesor: búscalo en el panel, Negocio → Asesor.
 • Bitácora: "anota: desde hoy el chai sube a $3.990 porque subió el proveedor". Queda en el panel, en Negocio.
 
 Además te aviso solo si un proveedor sube un precio, si un día vendió muy bajo lo normal, si no llega la factura de
@@ -679,6 +680,11 @@ def main():
                                   {"command": "pedido", "description": "Qué pedir a cada proveedor"},
                                   {"command": "deshacer", "description": "Borra lo último que guardé"},
                                   {"command": "ayuda", "description": "Qué puedo hacer"}])
+    tok_asesor = claves.leer().get("TELEGRAM_TOKEN_ASESOR")
+    if tok_asesor:                       # el bot del asesor corre en un hilo de este mismo servicio
+        import threading
+        from . import bot_asesor
+        threading.Thread(target=bot_asesor.correr, args=(tok_asesor, db), daemon=True, name="asesor").start()
     offset, espera = None, 1
     log.info("bot iniciado")
     while True:

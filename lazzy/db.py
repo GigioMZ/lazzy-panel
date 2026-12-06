@@ -267,7 +267,24 @@ def _m18(con):
                 "'Mayo 2026 fue el mes viral (un TikTok de un cliente): $4,72M sin IVA, el mejor del año.') WHERE clave='ficha_negocio'")
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18]
+def _m19(con):
+    """Asesor: conversaciones, uso y costo de la IA, informes semanales, aprendizajes y propuestas."""
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS asesor_msg(id INTEGER PRIMARY KEY, chat_id INTEGER, rol TEXT, texto TEXT, creado TEXT);
+    CREATE INDEX IF NOT EXISTS ix_asesor_msg ON asesor_msg(chat_id, id);
+    CREATE TABLE IF NOT EXISTS asesor_uso(id INTEGER PRIMARY KEY, fecha TEXT, usuario TEXT, tipo TEXT, modelo TEXT,
+        entrada INTEGER, salida INTEGER, cache_lect INTEGER, cache_escr INTEGER, usd REAL);
+    CREATE TABLE IF NOT EXISTS asesor_informe(id INTEGER PRIMARY KEY, fecha TEXT, semana TEXT, texto TEXT, modelo TEXT, usd REAL, enviado TEXT);
+    CREATE TABLE IF NOT EXISTS aprendizaje(id INTEGER PRIMARY KEY, fecha TEXT, texto TEXT, origen TEXT);
+    """)
+    for col in ("impacto INTEGER", "como_medir TEXT", "calificacion TEXT"):
+        try:
+            con.execute(f"ALTER TABLE decision ADD COLUMN {col}")
+        except Exception:
+            pass
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19]
 
 
 def migrar(con):

@@ -91,7 +91,7 @@ NAV = [("Inicio", [("/", "Inicio")]),
        ("Equipo", [("/turnos", "Turnos")]),
        ("Resultados", [("/resultados", "Estado de resultados"), ("/mes", "Cierre del mes"), ("/impuestos", "IVA y F29"),
                        ("/simulador", "Simulador")]),
-       ("Negocio", [("/calendario", "Calendario y clima"), ("/bitacora", "Bitácora de decisiones"), ("/ficha", "Ficha del negocio")]),
+       ("Negocio", [("/asesor", "Asesor"), ("/calendario", "Calendario y clima"), ("/bitacora", "Bitácora de decisiones"), ("/ficha", "Ficha del negocio")]),
        ("Configuración", [("/cargar", "Subir archivos"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios"), ("/ayuda", "Ayuda")])]
 # páginas de detalle que viven dentro de una sub-pestaña
 DETALLE = {"/receta": "/productos", "/proveedor": "/compras"}
@@ -1008,10 +1008,11 @@ async def bot_post(request: Request):
     elif f.get("accion") == "claves":
         from . import claves
         token, clave = str(f.get("token", "")).strip(), str(f.get("clave", "")).strip()
+        token_as = str(f.get("token_asesor", "")).strip()
         try:
-            if not token and not clave:
+            if not token and not clave and not token_as:
                 raise ValueError("No pegaste ninguna clave.")
-            claves.guardar(token or None, clave or None)
+            claves.guardar(token or None, clave or None, token_asesor=token_as or None)
             request.session["msgs"] = [("ok", "Claves guardadas y probadas. El bot se conecta en menos de un minuto.")]
         except (ValueError, OSError) as e:
             request.session["msgs"] = [("bad", str(e))]
@@ -1289,3 +1290,57 @@ async def ficha_post(request: Request):
         K.guardar_ficha(db(), t[:8000])
         request.session["msg"] = "Ficha guardada. El asistente la usa desde la próxima pregunta."
     return RedirectResponse("/ficha", 303)
+
+
+@app.get("/asesor", response_class=HTMLResponse)
+def asesor_page(request: Request):
+    user(request)
+    con = db()
+    from . import asesor as AS
+    from . import claves
+    inf = con.execute("SELECT * FROM asesor_informe ORDER BY id DESC LIMIT 1").fetchone()
+    props = [dict(r) for r in con.execute("SELECT * FROM decision WHERE origen='asesor' ORDER BY id DESC LIMIT 30")]
+    par = {r["clave"]: r["valor"] for r in con.execute("SELECT * FROM parametro WHERE clave LIKE 'asesor_%'")}
+    return page(request, "asesor.html", informe=dict(inf) if inf else None, props=props, uso=AS.resumen_uso(con),
+                sombra=par.get("asesor_sombra", "1") == "1", grupo=bool(par.get("asesor_grupo")), claves=claves.estado(),
+                aprendizajes=[dict(r) for r in con.execute("SELECT * FROM aprendizaje ORDER BY id DESC LIMIT 30")],
+                respuesta=request.session.pop("asesor_resp", None), pregunta=request.session.pop("asesor_preg", ""),
+                msg=request.session.pop("msg", None), meses=K.MESES)
+
+
+@app.post("/asesor")
+async def asesor_post(request: Request):
+    f = await form(request)
+    con = db()
+    from . import asesor as AS
+    acc = f.get("accion")
+    u = request.session.get("user") or ""
+    if acc == "preguntar" and str(f.get("pregunta") or "").strip():
+        q = str(f["pregunta"]).strip()[:2000]
+        request.session["asesor_preg"] = q
+        try:
+            r = AS.preguntar(con, q, usuario=u, modo="fondo" if f.get("fondo") else "normal", tipo="panel")
+            request.session["asesor_resp"] = {"texto": r["texto"], "usd": round(r["usd"], 3), "modelo": r["modelo"], "aviso": r["aviso"]}
+        except AS.ErrorAsesor as e:
+            request.session["msg"] = str(e)
+        except Exception:
+            log.exception("asesor desde el panel")
+            request.session["msg"] = "El asesor no pudo responder. Inténtalo de nuevo en un rato."
+    elif acc in ("aprobar", "descartar"):
+        AS.resolver(con, int(f["id"]), "a" if acc == "aprobar" else "d", u)
+    elif acc == "calificar":
+        con.execute("UPDATE decision SET calificacion=? WHERE id=?", (str(f.get("valor") or "")[:200], int(f["id"])))
+        con.commit()
+    elif acc == "ajustes":
+        con.execute("INSERT OR REPLACE INTO parametro VALUES ('asesor_sombra', ?)", ("1" if f.get("sombra") else "0",))
+        try:
+            t = float(str(f.get("tope") or "50").replace(",", "."))
+            con.execute("INSERT OR REPLACE INTO parametro VALUES ('asesor_tope_usd', ?)", (str(max(1.0, min(t, 500.0))),))
+        except ValueError:
+            pass
+        con.commit()
+        request.session["msg"] = "Ajustes guardados."
+    elif acc == "olvidar":
+        con.execute("DELETE FROM aprendizaje WHERE id=?", (int(f["id"]),))
+        con.commit()
+    return RedirectResponse("/asesor", 303)

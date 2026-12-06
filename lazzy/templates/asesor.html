@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block title %}Asesor{% endblock %}{% block main %}
+<div class="cab"><h1>Asesor</h1></div>
+<p class="sub">Analiza los datos del panel, responde preguntas y propone cambios con números. Nada se hace sin que Guille lo apruebe. Se usa por Telegram{% if claves.asesor_nombre %} (<a href="https://t.me/{{claves.asesor_nombre}}" target="_blank" rel="noopener">@{{claves.asesor_nombre}}</a>){% endif %} o aquí mismo.</p>
+{% if msg %}<p class="aviso">{{msg}}</p>{% endif %}
+{% if not claves.asesor %}<p class="aviso">Falta el bot de Telegram del asesor: créalo en @BotFather (/newbot) y pega su token en <a href="/bot">Configuración → Bot de Telegram</a>. Mientras, puedes preguntarle aquí.</p>{% endif %}
+<p class="estado-as">{% if sombra %}<span class="st warn">Modo de prueba</span> Los informes le llegan solo a Guille, que califica cada propuesta. Se abre a Javi cuando 2 de cada 3 sean útiles.{% else %}<span class="st ok">Activo</span> Informes y propuestas {{'al grupo' if grupo else 'a Guille y Javi'}}.{% endif %}</p>
+
+<section class="bloque pregunta-as"><h2>Pregúntale</h2>
+<form method="post" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Pensando… (hasta 1 minuto)'"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="preguntar">
+<textarea name="pregunta" rows="3" required placeholder="Ej. ¿Conviene subir el latte a $3.790? ¿Qué pastel deberíamos dejar de pedir?" aria-label="Pregunta">{{pregunta}}</textarea>
+<div class="fila"><label class="marca"><input type="checkbox" name="fondo" value="1"> Pensarlo a fondo (modelo más potente, más caro)</label><button class="btn">Preguntar</button></div></form>
+{% if respuesta %}<div class="resp-as"><div class="resp-t">{{respuesta.texto}}</div>
+<p class="nota">{{'A fondo' if 'opus' in respuesta.modelo else 'Normal'}} · US${{'%.3f'|format(respuesta.usd)}}{% if respuesta.aviso %} · {{respuesta.aviso}}{% endif %}{% if props and props[0].estado == 'propuesta' %} · Si propuso algo, aparece abajo.{% endif %}</p></div>{% endif %}</section>
+
+<div class="bloque dos">
+<section><h2>Propuestas</h2>
+{% if props %}<ul class="decs">{% for d in props %}<li class="dec{{' por-revisar' if d.estado == 'propuesta'}}">
+<div class="dec-meta">#{{d.id}} · {{d.fecha[8:10]|int}} {{meses[d.fecha[5:7]|int - 1]}} <span class="estado e-{{d.estado|replace(' ','-')|replace('ó','o')}}">{{d.estado}}</span>{% if d.impacto %}<span class="rev">+${{'{:,}'.format(d.impacto)|replace(',','.')}} al mes</span>{% endif %}</div>
+<div class="dec-que">{{d.que}}</div>
+<dl class="dec-dl">{% if d.por_que %}<div><dt>Por qué</dt><dd>{{d.por_que}}</dd></div>{% endif %}{% if d.como_medir %}<div><dt>Cómo se mide</dt><dd>{{d.como_medir}}{% if d.revisar %} (revisar el {{d.revisar[8:10]|int}} {{meses[d.revisar[5:7]|int - 1]}}){% endif %}</dd></div>{% endif %}</dl>
+<div class="fila acciones-as">{% if d.estado == 'propuesta' %}
+<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="id" value="{{d.id}}"><button class="btn mini" name="accion" value="aprobar">Aprobar</button> <button class="btn sec mini" name="accion" value="descartar">Descartar</button></form>{% endif %}
+<form method="post" class="calif"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="calificar"><input type="hidden" name="id" value="{{d.id}}">
+<select name="valor" onchange="this.form.submit()" aria-label="¿Fue útil?"><option value="" {{'selected' if not d.calificacion}}>¿Útil?</option>{% for v in ('útil','no útil') %}<option {{'selected' if d.calificacion == v}}>{{v}}</option>{% endfor %}</select></form></div>
+</li>{% endfor %}</ul>
+{% else %}<p class="nota">Todavía no propone nada. Propone solo cuando algo vale al menos $50.000 al mes o enseña algo importante.</p>{% endif %}
+<p class="nota">También quedan en la <a href="/bitacora">bitácora</a>. Las aprobadas pasan a «decidida» y se revisan en su fecha.</p></section>
+
+<section><h2>Último informe</h2>
+{% if informe %}<div class="informe-as"><p class="nota">Semana {{informe.semana[-2:]}} · {{informe.fecha[8:10]|int}} {{meses[informe.fecha[5:7]|int - 1]}} · US${{'%.2f'|format(informe.usd or 0)}}</p><div class="resp-t">{{informe.texto}}</div></div>
+{% else %}<p class="nota">El primero sale el lunes, apenas estén las ventas de FUDO hasta el sábado (o a las 13:00 con lo que haya). Desde Telegram: /informe.</p>{% endif %}
+
+<h2 style="margin-top:28px">Gasto del mes</h2>
+{% set pct = (100 * uso.usd / uso.tope) if uso.tope else 0 %}
+<div class="tarjeta"><div class="t">Usado de US${{'%.0f'|format(uso.tope)}}</div><div class="n">US${{'%.2f'|format(uso.usd)}}</div>
+<div class="ef-barra"><i class="{{'baja' if pct >= 80 else 'sube'}}" style="width:{{[pct, 100]|min|round(1)}}%"></i></div>
+<div class="d">{{uso.n}} consultas{% for t in uso.por_tipo %} · {{t.tipo}} {{t.n}} (US${{'%.2f'|format(t.usd or 0)}}){% endfor %}. Al llegar al tope responde con un modelo más simple, no se apaga.</div></div>
+</section></div>
+
+<details class="plegado bloque"><summary><h2>Lo que el asesor recuerda</h2></summary>
+<p class="sub">Aprendizajes que guardó en conversaciones. Los lee siempre. Borra los que estén mal.</p>
+<ul class="ev-lista">{% for a in aprendizajes %}<li><div class="ev-c">{{a.texto}}<div class="nota">{{a.fecha[8:10]|int}} {{meses[a.fecha[5:7]|int - 1]}}</div></div>
+<form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="olvidar"><input type="hidden" name="id" value="{{a.id}}"><button class="x" aria-label="Borrar" onclick="return confirm('¿Que lo olvide?')">×</button></form></li>
+{% else %}<li class="nota">Nada todavía.</li>{% endfor %}</ul></details>
+
+<details class="plegado bloque"><summary><h2>Ajustes</h2></summary>
+<form method="post" class="ev-form"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="ajustes">
+<label class="marca"><input type="checkbox" name="sombra" value="1" {{'checked' if sombra}}> Modo de prueba: informes y propuestas solo a Guille</label>
+<label class="campo" style="max-width:260px;margin-top:12px"><span>Tope al mes (US$)</span><input name="tope" value="{{'%g'|format(uso.tope)}}" inputmode="decimal"></label>
+<p class="nota">Para que los informes lleguen a un grupo: crea el grupo «Dirección Lazzy» en Telegram, agrega al bot del asesor y escribe /grupo ahí.</p>
+<button class="btn">Guardar ajustes</button></form></details>
+{% endblock %}

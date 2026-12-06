@@ -156,7 +156,7 @@ def test_claves_en_archivo_privado(tmp_path, monkeypatch):
     monkeypatch.setenv("LAZZY_BOT_ENV", str(tmp_path / "bot.env"))
     monkeypatch.setattr(claves, "probar_telegram", lambda t: "lazzy_bot")
     monkeypatch.setattr(claves, "probar_anthropic", lambda c: None)
-    assert claves.estado() == {"telegram": False, "anthropic": False, "nombre": ""}
+    assert claves.estado() == {"telegram": False, "anthropic": False, "nombre": "", "asesor": False, "asesor_nombre": ""}
     claves.guardar("123:abc", None)
     claves.guardar(None, "sk-ant-x")
     assert claves.leer() == {"BOT_NOMBRE": "lazzy_bot", "TELEGRAM_TOKEN": "123:abc", "ANTHROPIC_API_KEY": "sk-ant-x"}
