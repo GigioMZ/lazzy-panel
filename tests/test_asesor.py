@@ -245,3 +245,40 @@ def test_control_si_dice_que_guardo_sin_guardar(monkeypatch):
     r = AS.preguntar(con, "descarta eso", http=FakeAPI([uso("m", "memoria", {"comando": "agregar", "archivo": "rechazos.md", "texto": "- x"}),
                                                        txt("Listo, lo anoté.")]))
     assert "Control automático" not in r["texto"]
+
+
+def test_senales_de_negocio_pasan_por_el_asesor(monkeypatch):
+    from lazzy import alertas as AL
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    con = base()
+    monkeypatch.setattr(AL, "alzas", lambda con, hoy: ["⚠️ La leche subió 12%"])
+    monkeypatch.setattr(AL, "stock_bajo", lambda con, hoy: ["📦 Bajo el mínimo: brownies"])
+    for f in ("dias_bajos", "facturas_faltantes", "metas", "servicios", "vitrina"):
+        monkeypatch.setattr(AL, f, lambda con, hoy: [])
+    AL.revisar(con, date(2026, 12, 7), asesor=True)
+    assert [r[0] for r in con.execute("SELECT texto FROM notificacion")] == ["📦 Bajo el mínimo: brownies"]
+    assert AS.senales_pendientes(con)[0]["texto"] == "⚠️ La leche subió 12%"
+    assert AS.analizar_senales(con, http=FakeAPI([txt("NADA")])) is None and not AS.senales_pendientes(con)
+    con.execute("INSERT INTO asesor_senal(fecha,texto) VALUES ('x','Día bajo: martes −30%')")
+    r = AS.analizar_senales(con, http=FakeAPI([txt("El martes cayó por la lluvia; no hacer nada.")]))
+    assert "lluvia" in r["texto"]
+
+
+def test_bot_operacion_hoy_tareas_y_derivar(tmp_path, monkeypatch):
+    from lazzy import bot as B
+    con = base()
+    i = AS.proponer(con, {"que": "Poner el brownie adelante", "por_que": "x", "quien": "Javi", "impacto_mensual": 1, "como_medir": "y", "revisar": "2027-01-01"})["id"]
+    AS.resolver(con, i, "a", "guillermo")
+    AS.tareas_de(con, i)
+    t = B.texto_hoy(con, "javi", date(2026, 12, 7))
+    assert "Poner el brownie adelante" in t
+    tg = FakeTG()
+    B.enviar_tareas(con, tg)
+    assert tg.enviados[-1][0] == 222 and tg.enviados[-1][2][0][0]["callback_data"].startswith("th:")
+    con.execute("UPDATE tarea SET enviado='2026-01-01T00:00:00'")
+    B.enviar_tareas(con, tg)
+    assert "Recordatorio" in tg.enviados[-1][1]
+    n = len(tg.enviados)
+    B.enviar_tareas(con, tg)
+    assert len(tg.enviados) == n                                        # se recuerda una sola vez
+    assert B.ANALISIS.search("¿conviene subir el latte?") and not B.ANALISIS.search("¿cuánto vendimos ayer?")

@@ -137,18 +137,29 @@ def vitrina(con, hoy):
     return ["\n".join(t)]
 
 
-def revisar(con, hoy=None):
-    """Corre todos los avisos y los deja en la cola del bot. Devuelve los textos nuevos."""
+NEGOCIO = ("alzas", "dias_bajos", "metas")     # señales que, con el asesor activo, llegan analizadas por él
+
+
+def revisar(con, hoy=None, asesor=False):
+    """Corre todos los avisos. Los operativos (facturas, cuentas, stock, vitrina) van a la cola del bot de operación.
+    Los de negocio (alzas, días bajos, metas), si el asesor está activo, pasan por él: los analiza y escribe solo si importan."""
     hoy = hoy or date.today()
     textos = []
-    for fn in (alzas, dias_bajos, facturas_faltantes, metas, servicios, stock_bajo, vitrina):
+    import sys
+    mod = sys.modules[__name__]
+    for nombre in ("alzas", "dias_bajos", "facturas_faltantes", "metas", "servicios", "stock_bajo", "vitrina"):
+        fn = getattr(mod, nombre)
         try:
-            textos += fn(con, hoy)
+            for t in fn(con, hoy):
+                if not t:
+                    continue
+                textos.append(t)
+                if asesor and nombre in NEGOCIO:
+                    con.execute("INSERT INTO asesor_senal(fecha,texto) VALUES (?,?)", (datetime.now().isoformat(timespec="seconds"), t))
+                else:
+                    S.notificar(con, t)
         except Exception as e:  # un aviso que falla no detiene los demás
-            logging.getLogger("lazzy.alertas").warning("aviso %s falló: %s", fn.__name__, e)
-    textos = [t for t in textos if t]
-    for t in textos:
-        S.notificar(con, t)
+            logging.getLogger("lazzy.alertas").warning("aviso %s falló: %s", nombre, e)
     con.commit()
     return textos
 

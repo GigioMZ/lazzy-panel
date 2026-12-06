@@ -276,6 +276,9 @@ class Asesor:
         if ahora.hour < 10:
             return
         h = hoy.isoformat()
+        r = AS.analizar_senales(con, hoy=hoy)
+        if r:
+            self.avisar("📌 Algo que mirar", r)
         if not self.hecho("asesor_evaluo", h):
             for d in AS.por_evaluar(con, hoy):
                 self.avisar(f"🔎 Resultado de la decisión #{d['id']}", AS.evaluar(con, d, hoy=hoy))

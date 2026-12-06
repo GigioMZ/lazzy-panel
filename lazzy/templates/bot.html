@@ -14,6 +14,13 @@
 <label>Token del bot del asesor <input type="password" name="token_asesor" style="width:min(300px,70vw)" placeholder="{{ 'guardado' if claves.asesor else '123456:ABC…' }}"></label>
 <button class="btn">Probar y guardar</button></form></section>
 
+{% if not claves.asesor %}<section class="bloque"><h2>Conectar el bot del asesor</h2><ol class="pasos-as">
+<li>En Telegram, abre <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> y escríbele <code>/newbot</code>.</li>
+<li>Ponle un nombre (por ejemplo «Lazzy Asesor») y un usuario que termine en «bot» (por ejemplo <code>lazzy_asesor_bot</code>).</li>
+<li>Copia el token que te da (el texto largo con dos puntos) y pégalo arriba en «Token del bot del asesor». Toca «Probar y guardar».</li>
+<li>En menos de un minuto queda activo. Ábrelo en Telegram y escríbele <code>/start</code>. Tú y Javi ya están autorizados.</li>
+<li>Opcional: crea el grupo «Dirección Lazzy» con Javi, agrega al bot y escribe <code>/grupo</code>.</li></ol></section>{% endif %}
+
 <section class="bloque"><h2>Vincular tu Telegram</h2>
 {% if codigo %}<p class="aviso ok">Abre el bot{% if bot_nombre %} <a href="https://t.me/{{bot_nombre}}" target="_blank" rel="noopener">@{{bot_nombre}}</a>{% endif %} y mándale este mensaje: <b style="font-size:20px;letter-spacing:.08em">/vincular {{codigo}}</b><br>El código sirve una sola vez y vence en 30 minutos.</p>
 {% else %}<p class="sub">Cada persona lo hace una vez, desde su propio usuario del panel. Solo los Telegram vinculados pueden usar el bot.</p>{% endif %}

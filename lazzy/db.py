@@ -338,7 +338,16 @@ def _m22(con):
     con.execute("CREATE TABLE IF NOT EXISTS asesor_accion(id INTEGER PRIMARY KEY, fecha TEXT, usuario TEXT, herramienta TEXT, entrada TEXT, resultado TEXT)")
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22]
+def _m23(con):
+    """Señales de negocio para que el asesor las analice, y recordatorio de tareas sin «Hecho»."""
+    con.execute("CREATE TABLE IF NOT EXISTS asesor_senal(id INTEGER PRIMARY KEY, fecha TEXT, texto TEXT, procesada TEXT)")
+    try:
+        con.execute("ALTER TABLE tarea ADD COLUMN recordado TEXT")
+    except Exception:
+        pass
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23]
 
 
 def migrar(con):

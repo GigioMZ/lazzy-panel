@@ -439,6 +439,29 @@ margen (simula si cambias un precio), qué hace Javi en el local, qué publica G
 Si no vale la pena hacer nada especial, dilo en una línea y por qué. Responde en 3 a 8 líneas."""
 
 
+SENALES = """Hoy el panel detectó estas señales:
+{senales}
+Analízalas como gerente. Revisa con tus herramientas si de verdad importan (¿es un patrón o un día suelto? ¿cuánta plata está en juego
+al mes?). Si ninguna importa, responde solo la palabra NADA. Si alguna importa, escribe para Guille y Javi en 3 a 8 líneas: qué pasó,
+por qué importa en pesos, y qué hacer (quién y cuándo). Si vale la pena un cambio, créalo con proponer."""
+
+
+def senales_pendientes(con):
+    return [dict(r) for r in con.execute("SELECT * FROM asesor_senal WHERE procesada IS NULL ORDER BY id")]
+
+
+def analizar_senales(con, http=httpx, hoy=None):
+    """Devuelve la respuesta del asesor sobre las señales pendientes, o None si no hay o si nada importa."""
+    ss = senales_pendientes(con)
+    if not ss:
+        return None
+    r = preguntar(con, SENALES.format(senales="\n".join(f"- {x['texto']}" for x in ss)), tipo="senales", http=http, hoy=hoy, guardar=False)
+    con.execute(f"UPDATE asesor_senal SET procesada=? WHERE id IN ({','.join('?' * len(ss))})",
+                [datetime.now().isoformat(timespec="seconds")] + [x["id"] for x in ss])
+    con.commit()
+    return None if r["texto"].strip().upper().startswith("NADA") and not r["propuestas"] else r
+
+
 def ejecutar(con, nombre_h, args, turno, usuario="asesor"):
     try:
         if nombre_h == "consultar_datos":

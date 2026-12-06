@@ -33,6 +33,9 @@ from .importers.rcv import import_rcv_compras, periodo_from_filename
 
 log = logging.getLogger("lazzy.bot")
 ZONA = ZoneInfo("America/Santiago")
+ANALISIS = re.compile(r"conviene|deber[ií]a(mos)?|recomiend|por ?qu[eé]|qu[eé] (hago|hacemos|har[ií]as)|estrategi|analiza|"
+                      r"vale la pena|subir (el )?precio|bajar (el )?precio|promo|oferta|campa[ñn]a|mejorar|c[oó]mo (vender|aumentar|subir)", re.I)
+
 ANOTA = re.compile(r"^\s*/?anot[ae]r?\b\s*:?\s*", re.I)
 
 AYUDA = """Hola, soy el bot de Lazzy. Me puedes mandar:
@@ -50,6 +53,8 @@ AYUDA = """Hola, soy el bot de Lazzy. Me puedes mandar:
   y el último día te aviso lo que quedaría, con una idea para venderlo. Si quedan menos: "en vitrina quedan 2 cheesecake berries".
 • Pedidos: /pedido arma lo que hay que pedir a cada proveedor según lo que se vende, listo para copiar. "/pedido cake" para uno.
 • Preguntas: "¿cuánto vendimos la semana pasada?", "¿qué producto deja menos?", "¿cómo va el mes contra la meta?".
+• /hoy: lo que te toca hoy (recordatorios y tareas aprobadas).
+• Tareas: cuando Guille aprueba algo del asesor, te llega aquí con un botón «Hecho». Tócalo cuando esté listo.
 • Para análisis y decisiones (precios, ofertas, qué cambiar) está el bot del asesor: búscalo en el panel, Negocio → Asesor.
 • Bitácora: "anota: desde hoy el chai sube a $3.990 porque subió el proveedor". Queda en el panel, en Negocio.
 
@@ -177,8 +182,10 @@ class Bot:
                 return self.tg.enviar(chat, self.deshacer(chat))
             if texto == "/stock":
                 return self.tg.enviar(chat, texto_stock(self.con))
-            if texto in ("/mes", "/hoy"):
+            if texto == "/mes":
                 return self.tg.enviar(chat, resumen_mes(self.con))
+            if texto == "/hoy":
+                return self.tg.enviar(chat, texto_hoy(self.con, usuario, datetime.now(ZONA).date()))
             if texto == "/vitrina":
                 return self.tg.enviar(chat, texto_vitrina(self.con))
             low = texto.lower().strip("¿?¡! ")
@@ -208,6 +215,10 @@ class Bot:
                 if st is not None:
                     return self.tg.enviar(chat, self.stock_msg(chat, st, usuario))
                 if P.es_pregunta(texto):
+                    asesor = asesor_nombre()
+                    if asesor and ANALISIS.search(texto):
+                        return self.tg.enviar(chat, f"Eso es para el asesor: pregúntaselo a @{asesor}. Él tiene la memoria del negocio y "
+                                                    "puede analizarlo con todos los datos. Aquí respondo datos rápidos (¿cuánto vendimos ayer?).")
                     return self.tg.enviar(chat, P.responder(self.con, texto, hoy=datetime.now(ZONA).date()))
                 d = C.leer_texto(self.con, texto, hoy=datetime.now(ZONA).date())
                 if not d["gastos"]:      # no era un gasto: se responde como pregunta
@@ -633,6 +644,31 @@ def toca_resumen(con, ahora):
     return ult != ahora.date().isoformat()
 
 
+def asesor_nombre():
+    from . import claves
+    c = claves.leer()
+    return c.get("ASESOR_NOMBRE") if c.get("TELEGRAM_TOKEN_ASESOR") else None
+
+
+def texto_hoy(con, usuario, hoy=None):
+    """/hoy: lo que le toca a cada uno hoy (recordatorios del panel, tareas aprobadas sin «Hecho», stock bajo)."""
+    from . import ayuda as A
+    hoy = hoy or date.today()
+    quien = rol_chat(usuario)
+    out = []
+    rec = A.recordatorios(con, hoy).get(quien)
+    if rec:
+        out.append(rec.split("\n\nTodo en")[0].replace("⏰ Para hoy:", "Del panel:"))
+    ts = con.execute("SELECT * FROM tarea WHERE para=? AND estado='pendiente' ORDER BY id", (quien,)).fetchall()
+    if ts:
+        out.append("Tareas aprobadas por Guille (toca «Hecho» en su mensaje cuando estén):\n" + "\n".join(f"• {t['texto']}" for t in ts))
+    if quien == "javi":
+        bajo = ST.bajo_minimo(con, F.load_cfg(con), hoy)
+        if bajo:
+            out.append("Bajo el mínimo: " + ", ".join(f"{b['producto']} ({b['esperado']:g})" for b in bajo[:8]))
+    return ("📋 Para hoy:\n\n" + "\n\n".join(out)) if out else "📋 Hoy no hay nada pendiente. 🙌"
+
+
 def enviar_tareas(con, tg):
     """Tareas de decisiones aprobadas en el asesor: a la persona que corresponde, con botón «Hecho»."""
     for t in con.execute("SELECT * FROM tarea WHERE enviado IS NULL AND estado='pendiente' ORDER BY id LIMIT 10").fetchall():
@@ -641,6 +677,14 @@ def enviar_tareas(con, tg):
             tg.enviar(c, f"📌 Tarea aprobada por Guille (decisión #{t['decision_id']}):\n{t['texto']}\n\nCuando esté lista, toca «Hecho»: "
                          "desde ese día el asesor mide si funcionó.", [[{"text": "✅ Hecho", "callback_data": f"th:{t['id']}"}]])
         con.execute("UPDATE tarea SET enviado=? WHERE id=?", (datetime.now().isoformat(timespec="seconds"), t["id"]))
+        con.commit()
+    # si pasan 3 días sin «Hecho», se recuerda una vez
+    hace3 = (datetime.now() - timedelta(days=3)).isoformat(timespec="seconds")
+    for t in con.execute("SELECT * FROM tarea WHERE estado='pendiente' AND enviado < ? AND recordado IS NULL", (hace3,)).fetchall():
+        for c in [r["chat_id"] for r in con.execute("SELECT chat_id, usuario FROM telegram_chat").fetchall() if rol_chat(r["usuario"]) == t["para"]]:
+            tg.enviar(c, f"⏰ Recordatorio: sigue pendiente la tarea de la decisión #{t['decision_id']}:\n{t['texto']}\n\nSi ya está, toca «Hecho»; "
+                         "si no se va a hacer, avísale a Guille.", [[{"text": "✅ Hecho", "callback_data": f"th:{t['id']}"}]])
+        con.execute("UPDATE tarea SET recordado=? WHERE id=?", (datetime.now().isoformat(timespec="seconds"), t["id"]))
         con.commit()
 
 
@@ -701,6 +745,7 @@ def main():
     tg = Telegram(token)
     bot = Bot(con, tg, os.environ.get("LAZZY_ARCHIVOS", str(Path(db).parent / "archivos")))
     tg("setMyCommands", commands=[{"command": "resumen", "description": "Cómo va la semana"},
+                                  {"command": "hoy", "description": "Lo que me toca hoy"},
                                   {"command": "mes", "description": "Cómo va el mes"},
                                   {"command": "stock", "description": "Qué debería haber hoy"},
                                   {"command": "vitrina", "description": "Qué hay en vitrina y cuándo vence"},
@@ -725,7 +770,7 @@ def main():
             except Exception:
                 log.exception("no se pudo actualizar clima y feriados")
             if AL.toca(con, ahora):
-                AL.revisar(con, ahora.date())
+                AL.revisar(con, ahora.date(), asesor=bool(claves.leer().get("TELEGRAM_TOKEN_ASESOR")))
                 enviar_recordatorios(con, tg, ahora.date())
             enviar_avisos(con, tg)
             enviar_tareas(con, tg)
