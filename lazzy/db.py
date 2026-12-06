@@ -333,7 +333,12 @@ def _m21(con):
     """)
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21]
+def _m22(con):
+    """Registro de cada herramienta que usa el asesor (qué consultó, qué escribió, qué propuso)."""
+    con.execute("CREATE TABLE IF NOT EXISTS asesor_accion(id INTEGER PRIMARY KEY, fecha TEXT, usuario TEXT, herramienta TEXT, entrada TEXT, resultado TEXT)")
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22]
 
 
 def migrar(con):

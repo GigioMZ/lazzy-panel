@@ -1323,7 +1323,8 @@ def asesor_page(request: Request):
                 respuesta=_ultima_respuesta(con, request.session.pop("asesor_resp", None)), pregunta="",
                 msg=request.session.pop("msg", None), meses=K.MESES, motivos=AS.MOTIVOS,
                 memoria=[dict(x, contenido=M.leer(con, x["ruta"])) for x in M.listar(con)],
-                tareas=[dict(r) for r in con.execute("SELECT t.*, d.que FROM tarea t JOIN decision d ON d.id=t.decision_id ORDER BY t.id DESC LIMIT 15")])
+                tareas=[dict(r) for r in con.execute("SELECT t.*, d.que FROM tarea t JOIN decision d ON d.id=t.decision_id ORDER BY t.id DESC LIMIT 15")],
+                acciones=[dict(r) for r in con.execute("SELECT * FROM asesor_accion ORDER BY id DESC LIMIT 40")])
 
 
 @app.post("/asesor")

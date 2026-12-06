@@ -52,6 +52,13 @@
 <p><button class="btn mini">Guardar</button> <button class="btn sec mini" name="borrar" value="1" onclick="return confirm('¿Borrar {{f.ruta}}? Queda en el historial.')">Borrar archivo</button></p></form></details>{% endfor %}
 </section>
 
+<details class="plegado bloque"><summary><h2>Lo que hizo</h2></summary>
+<p class="sub">Cada herramienta que usó el asesor: qué consultó, qué anotó en su memoria y qué propuso. Las últimas 40.</p>
+<div class="tabla"><table><tr><th>Cuándo</th><th class="l">Para</th><th class="l">Herramienta</th><th class="l">Qué pidió</th><th class="l">Resultado</th></tr>
+{% for a in acciones %}<tr><td>{{a.fecha[8:10]}}/{{a.fecha[5:7]}} {{a.fecha[11:16]}}</td><td class="l">{{a.usuario}}</td><td class="l">{{a.herramienta}}</td>
+<td class="l w"><code>{{a.entrada|truncate(160)}}</code></td><td class="l w">{% if '"error"' in a.resultado %}<span class="st bad">{{a.resultado|truncate(120)}}</span>{% else %}{{a.resultado|truncate(120)}}{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="nota">Nada todavía.</td></tr>{% endfor %}</table></div></details>
+
 <details class="plegado bloque"><summary><h2>Ajustes</h2></summary>
 <form method="post" class="ev-form"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="ajustes">
 <label class="marca"><input type="checkbox" name="sombra" value="1" {{'checked' if sombra}}> Modo de prueba: informes y propuestas solo a Guille</label>
