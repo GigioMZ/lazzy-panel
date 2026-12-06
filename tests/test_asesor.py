@@ -227,3 +227,11 @@ def test_pagina_asesor(tmp_path, monkeypatch):
     assert M.leer(con, "competencia.md") == "Robusta: latte $3.800"
     c.post("/asesor", data={"csrf": csrf, "accion": "ajustes", "tope": "30"})
     assert AS.tope(con) == 30 and "Activo" in c.get("/asesor").text
+
+
+def test_memoria_no_finge_guardar():
+    con = base()
+    antes = M.leer(con, "rechazos.md")
+    assert "error" in M.herramienta(con, {"comando": "agregar", "archivo": "rechazos.md"})
+    assert M.herramienta(con, {"comando": "agregar", "archivo": "rechazos.md", "contenido": "- 2x1 los martes: descartado."})["ok"]
+    assert M.leer(con, "rechazos.md") != antes and "2x1" in M.leer(con, "rechazos.md")

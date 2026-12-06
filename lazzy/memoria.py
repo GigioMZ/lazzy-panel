@@ -100,18 +100,23 @@ def todo(con):
 def herramienta(con, args, por="asesor"):
     """La herramienta «memoria» del asesor: ver, crear, reemplazar, agregar."""
     cmd = args.get("comando")
+    texto = args.get("texto") or args.get("contenido") or args.get("content") or ""
     try:
+        if cmd in ("crear", "agregar") and not texto.strip():
+            return {"error": "Falta el texto (parámetro «texto»). No se guardó nada."}
         if cmd == "ver":
             if not args.get("archivo"):
                 return {"archivos": [f"{f['ruta']} ({f['largo']} caracteres)" for f in listar(con)]}
             t = leer(con, args["archivo"])
             return {"archivo": args["archivo"], "contenido": t} if t is not None else {"error": "No existe ese archivo."}
         if cmd == "crear":
-            return {"ok": escribir(con, args["archivo"], args.get("texto", ""), por)}
+            return {"ok": escribir(con, args["archivo"], texto, por)}
         if cmd == "reemplazar":
+            if args.get("viejo") == args.get("nuevo"):
+                return {"error": "«viejo» y «nuevo» son iguales: no cambia nada."}
             return {"ok": reemplazar(con, args["archivo"], args.get("viejo", ""), args.get("nuevo", ""), por)}
         if cmd == "agregar":
-            return {"ok": agregar(con, args["archivo"], args.get("texto", ""), por)}
+            return {"ok": agregar(con, args["archivo"], texto, por)}
         return {"error": "Comando desconocido: usa ver, crear, reemplazar o agregar."}
     except (ErrorMemoria, KeyError) as e:
         return {"error": str(e)}
