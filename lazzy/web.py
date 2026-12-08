@@ -41,6 +41,7 @@ from . import ayuda as AY
 from . import rendimiento as RD
 from . import contexto as K
 from . import en_curso as EC
+from . import fudo_api as FA
 from .auth import check_password
 from .db import connect
 from .glosario import CAT_NOMBRE, CATEGORIAS_UI, GLOSARIO, GRUPO_NOMBRE
@@ -666,7 +667,13 @@ def stock_page(request: Request, v: str = ""):
                "proveedor": (pa.get(p) or {}).get("proveedor") or ""} for p in ST.productos(con)
               if p in activos or (pa.get(p) and any((pa[p] or {}).get(k) for k in ("objetivo", "proveedor")))]
     pedidos = PD.sugerido(con, cfg)
-    return page(request, "stock.html", v=v if v in ("vitrina", "pedidos") else "", vitrina=sorted(VT.estado(con, con_hoy=True), key=lambda x: (x["dias"], x["producto"])), pedidos=pedidos,
+    try:
+        from .alias import mapa as _mapa
+        _al = _mapa(con)
+        fudo_st = {_al.get(k, k): x for k, x in FA.stock_fudo(con).items()}
+    except Exception:
+        fudo_st = {}
+    return page(request, "stock.html", fudo_st=fudo_st, v=v if v in ("vitrina", "pedidos") else "", vitrina=sorted(VT.estado(con, con_hoy=True), key=lambda x: (x["dias"], x["producto"])), pedidos=pedidos,
                 ajuste=ajuste, provs=provs, dias_prov=[(g["rut"], g["nombre"], g["dias"], g["minimo"]) for g in pedidos if g["rut"] and g["rut"] != "SIN_FACTURA"],
                 mensaje_pedido=PD.mensaje, sug=ST.sugerencias(con), entradas=entradas, prods=[p for p in ST.productos(con) if p in activos] or ST.productos(con),
                 hoy=date.today().isoformat(), msg=request.session.pop("msg", None), filas=filas, ajustes=aj, ultimo=ult, sin_vinculo=sin_vinculo,
