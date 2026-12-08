@@ -161,11 +161,25 @@ def guardar_ventas(con, datos, incl):
             if prod:
                 pc = _rel(prod, "productCategory")
                 cat = ((incl.get(("productcategory", str(pc["id"]))) or {}).get("attributes") or {}).get("name") if pc else None
-            con.execute("INSERT OR REPLACE INTO fudo_item(id,venta_id,producto_id,producto,categoria,cantidad,precio,cancelado,creado) "
-                        "VALUES (?,?,?,?,?,?,?,?,?)",
+            con.execute("INSERT OR REPLACE INTO fudo_item(id,venta_id,producto_id,producto,categoria,cantidad,precio,cancelado,creado,padre_id) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,NULL)",
                         (int(r["id"]), int(v["id"]), int(pr["id"]) if pr else None,
                          ((prod or {}).get("attributes") or {}).get("name"), cat, _num(ia.get("quantity")), _num(ia.get("price")),
                          1 if ia.get("canceled") else 0, ia.get("createdAt")))
+            for sr in _ids(it, "subitems"):         # adicionales (leche vegetal, shot extra): se guardan colgando del ítem
+                sub = incl.get(("subitem", str(sr["id"]))) or {}
+                sa = sub.get("attributes") or {}
+                sp = _rel(sub, "product")
+                sprod = incl.get(("product", str(sp["id"]))) if sp else None
+                scat = None
+                if sprod:
+                    spc = _rel(sprod, "productCategory")
+                    scat = ((incl.get(("productcategory", str(spc["id"]))) or {}).get("attributes") or {}).get("name") if spc else None
+                con.execute("INSERT OR REPLACE INTO fudo_item(id,venta_id,producto_id,producto,categoria,cantidad,precio,cancelado,creado,padre_id) "
+                            "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                            (-int(sr["id"]), int(v["id"]), int(sp["id"]) if sp else None, ((sprod or {}).get("attributes") or {}).get("name"),
+                             scat, _num(sa.get("quantity")), _num(sa.get("price")), 1 if (sa.get("canceled") or ia.get("canceled")) else 0,
+                             sa.get("createdAt"), int(r["id"])))
         con.execute("DELETE FROM fudo_pago WHERE venta_id=?", (int(v["id"]),))
         for r in _ids(v, "payments"):
             p = incl.get(("payment", str(r["id"]))) or {}
@@ -187,7 +201,9 @@ def guardar_ventas(con, datos, incl):
     return n
 
 
-INCLUIR = "items,items.product,items.product.productCategory,payments,payments.paymentMethod,discounts"
+INCLUIR = ("items,items.product,items.product.productCategory,items.subitems,items.subitems.product,"
+           "items.subitems.product.productCategory,payments,payments.paymentMethod,discounts")
+VERSION = "2"          # si cambia lo que se trae, la historia se vuelve a cargar
 
 
 def sincronizar_ventas(con, cl, desde, hasta):
@@ -237,6 +253,9 @@ def ciclo(con, ahora=None, cl=None):
     ahora = ahora or datetime.now(ZONA)
     hoy = ahora.date()
     res = {"ventas": 0, "productos": None, "historico": None}
+    if _param(con, "fudo_version") != VERSION:
+        con.execute("DELETE FROM parametro WHERE clave='fudo_historico_hasta'")
+        _marcar(con, "fudo_version", VERSION)
     try:
         res["ventas"] = sincronizar_ventas(con, cl, hoy - timedelta(days=3), hoy)
         ult_p = _param(con, "fudo_productos")
@@ -282,3 +301,104 @@ def estado(con):
             "items": con.execute("SELECT COUNT(*) FROM fudo_item").fetchone()[0],
             "productos": con.execute("SELECT COUNT(*) FROM fudo_producto").fetchone()[0],
             "rango": con.execute("SELECT MIN(fecha), MAX(fecha) FROM fudo_venta").fetchone()}
+
+
+
+# ---------------------------------------------------------------- de la API a las tablas del panel
+
+def _bruto_item(r):
+    return (r["cantidad"] or 0) * (r["precio"] or 0)
+
+
+def derivar(con, desde, hasta, hora_por="cierre", alias=None):
+    """Arma, desde las ventas de la API, lo mismo que traían los Excel: venta por hora (a precio de lista, más una fila de
+    descuentos en la hora -1 para que el día sume lo cobrado), venta por producto, por medio de pago y por origen."""
+    if alias is None:
+        try:
+            from .alias import mapa
+            alias = mapa(con)
+        except Exception:
+            alias = {}
+    ventas = con.execute("SELECT * FROM fudo_venta WHERE estado='CLOSED' AND fecha BETWEEN ? AND ?", (desde, hasta)).fetchall()
+    hora, prod, medio, origen, cobrado, lista = {}, {}, {}, {}, {}, {}
+    for v in ventas:
+        f = v["fecha"]
+        h = v["hora"] if hora_por == "cierre" else _local(json.loads(v["json"])["attributes"].get("createdAt")).hour
+        items = con.execute("SELECT * FROM fudo_item WHERE venta_id=? AND cancelado=0", (v["id"],)).fetchall()
+        b = sum(_bruto_item(r) for r in items)
+        k = (f, h)
+        hb, ht = hora.get(k, (0, 0))
+        hora[k] = (hb + b, ht + 1)
+        lista[f] = lista.get(f, 0) + b
+        cobrado[f] = cobrado.get(f, 0) + (v["total"] or 0)
+        for r in items:
+            if not r["producto"]:
+                continue
+            nombre = alias.get(r["producto"], r["producto"])
+            kk = (f, r["categoria"] or "", nombre)
+            q, m = prod.get(kk, (0, 0))
+            prod[kk] = (q + (r["cantidad"] or 0), m + _bruto_item(r))
+        for p in con.execute("SELECT medio, monto FROM fudo_pago WHERE venta_id=? AND cancelado=0", (v["id"],)):
+            km = (f, p["medio"] or "Otro")
+            mb, mt = medio.get(km, (0, 0))
+            medio[km] = (mb + (p["monto"] or 0), mt + 1)
+        ko = (f, "Delivery" if v["tipo"] == "DELIVERY" else "Mostrador")
+        ob, ot = origen.get(ko, (0, 0))
+        origen[ko] = (ob + b, ot + 1)
+    desc = {f: lista[f] - cobrado[f] for f in lista if lista[f] - cobrado[f] > 0.5}
+    return {"hora": hora, "producto": prod, "medio": medio, "origen": origen, "descuento": desc, "dias": sorted(lista)}
+
+
+def aplicar(con, desde, hasta):
+    """La API pasa a ser la fuente: reemplaza venta_hora, venta_producto, venta_medio_pago y venta_origen de esos días."""
+    d = derivar(con, desde, hasta)
+    if not d["dias"]:
+        return 0
+    a, b = d["dias"][0], d["dias"][-1]
+    for t in ("venta_hora", "venta_producto", "venta_medio_pago", "venta_origen"):
+        con.execute(f"DELETE FROM {t} WHERE fecha BETWEEN ? AND ?", (a, b))
+    con.executemany("INSERT INTO venta_hora VALUES (?,?,?,?)", [(f, h, round(x), n) for (f, h), (x, n) in d["hora"].items()])
+    con.executemany("INSERT INTO venta_hora VALUES (?,-1,?,0)", [(f, -round(x)) for f, x in d["descuento"].items()])
+    con.executemany("INSERT OR REPLACE INTO venta_producto VALUES (?,?,?,?,?)", [(f, c, p, q, round(m)) for (f, c, p), (q, m) in d["producto"].items()])
+    con.executemany("INSERT INTO venta_medio_pago VALUES (?,?,?,?)", [(f, m, round(x), n) for (f, m), (x, n) in d["medio"].items()])
+    con.executemany("INSERT INTO venta_origen VALUES (?,?,?,?)", [(f, o, round(x), n) for (f, o), (x, n) in d["origen"].items()])
+    con.commit()
+    return len(d["dias"])
+
+
+def verificar(con, desde, hasta):
+    """Compara lo que armaría la API contra lo que hoy tiene el panel (de los Excel), para decidir el cambio."""
+    out = {}
+    for por in ("cierre", "apertura"):
+        d = derivar(con, desde, hasta, por)
+        ok = tot = 0
+        for (f, h), (x, n) in d["hora"].items():
+            r = con.execute("SELECT bruto, tickets FROM venta_hora WHERE fecha=? AND hora=?", (f, h)).fetchone()
+            tot += 1
+            ok += 1 if r and abs(r["bruto"] - x) < 1 and r["tickets"] == n else 0
+        out[f"horas_{por}"] = f"{ok} de {tot} horas iguales"
+    d = derivar(con, desde, hasta)
+    excel_p = {(r["fecha"], r["producto"]): (r["cantidad"], r["bruto"]) for r in con.execute(
+        "SELECT fecha, producto, cantidad, bruto FROM venta_producto WHERE fecha BETWEEN ? AND ?", (desde, hasta))}
+    api_p = {}
+    for (f, c, p), v in d["producto"].items():
+        q, m = api_p.get((f, p), (0, 0))
+        api_p[(f, p)] = (q + v[0], m + v[1])
+    difs = []
+    for k in set(excel_p) | set(api_p):
+        e, a = excel_p.get(k, (0, 0)), api_p.get(k, (0, 0))
+        if abs(e[0] - a[0]) > 0.01 or abs(e[1] - a[1]) > 1:
+            difs.append({"fecha": k[0], "producto": k[1], "excel": e, "api": (a[0], round(a[1]))})
+    out["productos"] = f"{len(set(excel_p) | set(api_p)) - len(difs)} de {len(set(excel_p) | set(api_p))} iguales"
+    out["productos_dif"] = sorted(difs, key=lambda x: (x["fecha"], x["producto"]))[:40]
+    em = {(r["fecha"], r["medio"]): (r["bruto"], r["tickets"]) for r in con.execute(
+        "SELECT * FROM venta_medio_pago WHERE fecha BETWEEN ? AND ?", (desde, hasta))}
+    mdif = [{"k": k, "excel": em.get(k), "api": (round(v[0]), v[1])} for k, v in d["medio"].items()
+            if not em.get(k) or abs(em[k][0] - v[0]) > 1 or em[k][1] != v[1]]
+    out["medios"] = f"{len(d['medio']) - len(mdif)} de {len(d['medio'])} iguales"
+    out["medios_dif"] = mdif[:15]
+    ed = {r["fecha"]: -r["bruto"] for r in con.execute("SELECT fecha, bruto FROM venta_hora WHERE hora=-1 AND fecha BETWEEN ? AND ?", (desde, hasta))}
+    ddif = [(f, ed.get(f, 0), round(x)) for f, x in d["descuento"].items() if abs(ed.get(f, 0) - x) > 1]
+    out["descuentos"] = f"{len(d['descuento']) - len(ddif)} de {len(d['descuento'])} días iguales"
+    out["descuentos_dif"] = ddif[:15]
+    return out

@@ -370,7 +370,14 @@ def _m25(con):
     """)
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23, _m24, _m25]
+def _m26(con):
+    try:
+        con.execute("ALTER TABLE fudo_item ADD COLUMN padre_id INTEGER")
+    except Exception:
+        pass
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23, _m24, _m25, _m26]
 
 
 def migrar(con):

@@ -21,7 +21,7 @@
 {% if claves.fudo %}
 <section class="bloque"><h2>Lo que ya llegó</h2>
 <div class="tarjetas cuatro"><div class="tarjeta"><div class="t">Ventas</div><div class="n">{{est.ventas}}</div><div class="d">{% if est.rango[0] %}del {{est.rango[0]}} al {{est.rango[1]}}{% endif %}</div></div>
-<div class="tarjeta"><div class="t">Productos vendidos (líneas)</div><div class="n">{{est.items}}</div></div>
+<div class="tarjeta"><div class="t">Productos vendidos (líneas)</div><div class="n">{{est['items']}}</div></div>
 <div class="tarjeta"><div class="t">Productos en FUDO</div><div class="n">{{est.productos}}</div><div class="d">{{prods.st or 0}} con control de stock · {{prods.act or 0}} activos</div></div>
 <div class="tarjeta"><div class="t">Historia cargada desde</div><div class="n" style="font-size:24px">{{est.historico_hasta or '—'}}</div><div class="d">Avanza un mes cada 15 minutos</div></div></div>
 <form method="post" class="fila"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="sincronizar"><button class="btn sec mini">Sincronizar ahora</button></form></section>
@@ -30,6 +30,16 @@
 <div class="tabla"><table><tr><th>Día</th><th>Excel</th><th>Ventas</th><th>API</th><th>Ventas</th><th>Diferencia</th></tr>
 {% for r in comp %}<tr><td>{{r.fecha}}</td><td>{{r.excel|clp if r.excel is not none else '—'}}</td><td>{{r.excel_n or '—'}}</td><td>{{r.api|clp if r.api is not none else '—'}}</td><td>{{r.api_n or '—'}}</td>
 <td>{% if r.dif is not none %}<span class="{{'st ok' if r.dif|abs < 100 else 'st warn'}}">{{r.dif|clp}}</span>{% else %}—{% endif %}</td></tr>{% else %}<tr><td colspan="6" class="nota">Todavía no hay datos.</td></tr>{% endfor %}</table></div></section>
+
+{% if ver %}<section class="bloque"><h2>Verificación detallada ({{ver_rango}})</h2>
+<p class="sub">Lo que la API arma contra lo que hoy tiene el panel desde los Excel.</p>
+<ul><li>Venta por hora (hora de cierre): {{ver.horas_cierre}}. Por hora de apertura: {{ver.horas_apertura}}.</li>
+<li>Productos (día y producto): {{ver.productos}}.</li><li>Medios de pago: {{ver.medios}}.</li><li>Descuentos: {{ver.descuentos}}.</li></ul>
+{% if ver.productos_dif %}<details class="plegado"><summary><h2>Diferencias en productos</h2></summary><div class="tabla"><table><tr><th>Día</th><th class="l">Producto</th><th>Excel (cant., $)</th><th>API (cant., $)</th></tr>
+{% for d in ver.productos_dif %}<tr><td>{{d.fecha}}</td><td class="l">{{d.producto}}</td><td>{{d.excel}}</td><td>{{d.api}}</td></tr>{% endfor %}</table></div></details>{% endif %}
+{% if ver.medios_dif %}<p class="nota">Medios distintos: {{ver.medios_dif}}</p>{% endif %}
+{% if ver.descuentos_dif %}<p class="nota">Descuentos distintos (día, Excel, API): {{ver.descuentos_dif}}</p>{% endif %}
+</section>{% endif %}
 
 {% if medios %}<section class="bloque"><h2>Medios de pago</h2><div class="tabla"><table><tr><th class="l">Medio</th><th>Pagos</th><th>Monto</th></tr>
 {% for m in medios %}<tr><td class="l">{{m.medio or '—'}}</td><td>{{m.n}}</td><td>{{(m.m or 0)|clp}}</td></tr>{% endfor %}</table></div></section>{% endif %}

@@ -117,3 +117,19 @@ def test_pagina_fudo(tmp_path, monkeypatch):
     c.post("/fudo", data={"csrf": csrf, "api_key": "k", "api_secret": "s"})
     r = c.get("/fudo")
     assert "Conectado" in r.text and "Excel contra API" in r.text
+
+
+def test_derivar_y_aplicar(monkeypatch):
+    monkeypatch.setattr(FA.time, "sleep", lambda s: None)
+    con = connect(":memory:")
+    http = FakeHTTP()
+    http.n429 = 0
+    FA.sincronizar_ventas(con, FA.Cliente("k", "s", http), date(2026, 12, 7), date(2026, 12, 7))
+    con.execute("UPDATE fudo_venta SET total=7000")            # 480 de descuento
+    FA.aplicar(con, "2026-12-07", "2026-12-07")
+    assert con.execute("SELECT SUM(bruto) FROM venta_hora WHERE fecha='2026-12-07'").fetchone()[0] == 7000
+    assert tuple(con.execute("SELECT bruto, tickets FROM venta_hora WHERE hora=11").fetchone()) == (7480, 1)
+    assert tuple(con.execute("SELECT cantidad, bruto FROM venta_producto WHERE producto='Filtrado'").fetchone()) == (1, 3990)
+    assert con.execute("SELECT bruto FROM venta_medio_pago").fetchone()[0] == 7480
+    v = FA.verificar(con, "2026-12-07", "2026-12-07")
+    assert v["productos"] == "2 de 2 iguales" and v["horas_cierre"].startswith("1 de 1")
