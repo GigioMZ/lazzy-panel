@@ -63,7 +63,8 @@ ESQUEMA = """BASE DE DATOS (SQLite, solo lectura con consultar_datos). Fechas 'A
 - venta_hora(fecha, hora, bruto, tickets): venta CON IVA y número de ventas por hora (FUDO).
 - venta_producto(fecha, categoria, producto, cantidad, bruto): por producto y día, CON IVA. Combos llevan "+" en el nombre.
 - venta_medio_pago(fecha, medio, bruto, tickets); venta_origen(fecha, origen, bruto, tickets).
-  Desde el 8/12/2026 estas 4 tablas se arman solas desde la API de FUDO cada 15 minutos (incluye el día en curso).
+  Desde el 8/12/2026 estas 4 tablas se arman solas desde la API de FUDO, solo con días cerrados (hasta ayer).
+  El día en curso está en fudo_venta/fudo_item (fecha = hoy).
 - fudo_venta(id, creado, cerrado, fecha, hora, estado, tipo, total, personas, cliente_id): cada venta, venta por venta.
   creado/cerrado en hora de Chile ('2026-12-07T15:04:05-03:00'); total = lo cobrado con IVA; estado 'CLOSED' = cerrada.
 - fudo_item(id, venta_id, producto, categoria, cantidad, precio, cancelado, padre_id): precio = total de la línea con IVA.
