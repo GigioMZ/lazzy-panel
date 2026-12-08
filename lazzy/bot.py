@@ -36,17 +36,20 @@ ZONA = ZoneInfo("America/Santiago")
 ANALISIS = re.compile(r"conviene|deber[ií]a(mos)?|recomiend|por ?qu[eé]|qu[eé] (hago|hacemos|har[ií]as)|estrategi|analiza|"
                       r"vale la pena|subir (el )?precio|bajar (el )?precio|promo|oferta|campa[ñn]a|mejorar|c[oó]mo (vender|aumentar|subir)", re.I)
 
+VENTA_HOY = re.compile(r"^\s*¿?\s*(cu[aá]nto (llevamos|vamos|hemos vendido|vendimos hoy|se ha vendido)|c[oó]mo (va|vamos) (el d[ií]a|hoy)|venta de hoy)", re.I)
+
 ANOTA = re.compile(r"^\s*/?anot[ae]r?\b\s*:?\s*", re.I)
 
 AYUDA = """Hola, soy el bot de Lazzy. Me puedes mandar:
 
 • Facturas en PDF o foto: las leo, te muestro lo que entendí y las guardo cuando confirmes.
 • Cuentas (luz, agua, etc.) en foto, o escritas: "luz 250730, agua 33209".
-• Los Excel de FUDO (Ventas, Productos y Stock) y el CSV de compras del SII: los cargo al panel.
+• Las ventas llegan solas desde FUDO cada 15 minutos (ya no hay que mandar los Excel; si los mandas, igual los cargo).
+• El CSV de compras del SII: lo cargo al panel.
 • El F29 en PDF: lo guardo y lo comparo con lo que estimó el panel.
 • Stock:
   - Llegadas sin factura (sándwiches): "llegaron 10 ciabatta jamón queso y 6 salame".
-  - Ajustes después de contar: "quedan 12 brownies" o "hay 5 tiramisú y 8 carrot cake".
+  - Conteo (lunes antes de abrir): "quedan 12 brownies, 5 tiramisú y 8 carrot cake". Ahí se mide la merma real. /conteo te da la lista.
   - Merma: "se botaron 2 tiramisú por vencidos" o "merma 1 cheesecake berries".
   - Con cada factura de un producto vinculado te digo cuánto debería quedar.
 • Vitrina: "saqué 8 cheesecake berries, 4 brownies". Lo congelado no vence; desde que sale a vitrina cuento sus días
@@ -65,6 +68,8 @@ Comandos:
 /resumen: cómo va la semana
 /mes: cómo va el mes y a cuánto va a cerrar
 /stock: qué debería haber hoy, y lo que está bajo el mínimo
+/venta: cuánto llevamos hoy contra un día normal a esta hora, por turno y lo más vendido
+/conteo: la lista para contar el stock (lunes antes de abrir)
 /vitrina: qué hay en vitrina y cuándo vence
 /pedido: qué pedir a cada proveedor
 /deshacer: borra lo último que guardé (una factura con sus costos, un gasto, un movimiento de stock o de vitrina)
@@ -186,6 +191,11 @@ class Bot:
                 return self.tg.enviar(chat, resumen_mes(self.con))
             if texto == "/hoy":
                 return self.tg.enviar(chat, texto_hoy(self.con, usuario, datetime.now(ZONA).date()))
+            if texto in ("/venta", "/ventas") or VENTA_HOY.search(texto):
+                from . import en_curso as EC
+                return self.tg.enviar(chat, EC.texto_venta(self.con, datetime.now(ZONA).replace(tzinfo=None)))
+            if texto == "/conteo":
+                return self.tg.enviar(chat, texto_conteo(self.con))
             if texto == "/vitrina":
                 return self.tg.enviar(chat, texto_vitrina(self.con))
             low = texto.lower().strip("¿?¡! ")
@@ -519,9 +529,20 @@ def texto_stock(con):
 DIAS_C = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 
+def texto_conteo(con):
+    """/conteo: la lista para contar, con lo que el panel cree que hay (para que se note si algo no calza)."""
+    filas = [x for x in ST.estado(con, F.load_cfg(con)) if x["activo"]]
+    if not filas:
+        return "Todavía no hay productos con stock."
+    return ("📦 Conteo de stock (vitrina + congelador). Cuenta cada uno y respóndeme en UN mensaje, por ejemplo:\n"
+            "«quedan 9 barra chocolate frambuesa, 6 brownies, 0 ny roll»\n\nLo que el panel cree que hay:\n"
+            + "\n".join(f"• {x['producto']}: {max(x['esperado'], 0):g}" for x in filas)
+            + "\n\nLo que no calce queda como merma (o sobrante) en el panel.")
+
+
 def texto_vitrina(con):
     hoy = datetime.now(ZONA).date()
-    lotes = VT.estado(con, hoy)
+    lotes = VT.estado(con, hoy, con_hoy=True)
     if not lotes:
         return "No hay nada anotado en vitrina. Cuando saquen algo del congelador: «saqué 8 cheesecake berries, 4 brownies»."
     t = ["En vitrina, según lo que sacaron y lo vendido:"]
@@ -662,6 +683,13 @@ def texto_hoy(con, usuario, hoy=None):
     ts = con.execute("SELECT * FROM tarea WHERE para=? AND estado='pendiente' ORDER BY id", (quien,)).fetchall()
     if ts:
         out.append("Tareas aprobadas por Guille (toca «Hecho» en su mensaje cuando estén):\n" + "\n".join(f"• {t['texto']}" for t in ts))
+    try:
+        from . import en_curso as EC
+        from . import fudo_api as FA
+        if FA.oficial(con) and hoy == date.today():
+            out.insert(0, EC.texto_venta(con))
+    except Exception:
+        pass
     if quien == "javi":
         bajo = ST.bajo_minimo(con, F.load_cfg(con), hoy)
         if bajo:
@@ -777,6 +805,11 @@ def main():
                     FA.ciclo(con, ahora)
                 except Exception:
                     log.exception("no se pudo sincronizar con FUDO")
+            try:
+                from . import en_curso as EC
+                EC.revisar(con, ahora.replace(tzinfo=None) if ahora.tzinfo else ahora, asesor=bool(claves.leer().get("TELEGRAM_TOKEN_ASESOR")))
+            except Exception:
+                log.exception("avisos del día en curso")
             if AL.toca(con, ahora):
                 AL.revisar(con, ahora.date(), asesor=bool(claves.leer().get("TELEGRAM_TOKEN_ASESOR")))
                 enviar_recordatorios(con, tg, ahora.date())

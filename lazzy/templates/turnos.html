@@ -29,6 +29,11 @@
 <p class="radios">{% for d in range(7) %}<label><input type="checkbox" name="dia" value="{{d}}"> {{dias[d]}}</label>{% endfor %}</p>
 <p class="radios"><label><input type="checkbox" name="en_resultado" value="1" checked> Tiene contrato (su sueldo está en «Sueldos e imposiciones»)</label></p><button class="btn">Agregar turno</button></form></details></section>
 
+{% if hp and hp.filas %}<section class="bloque"><h2>Qué se vende a cada hora</h2>
+<p class="sub">Los {{hp.filas|length}} productos más vendidos del período, por hora en que se abrió la venta (datos de la API de FUDO). Más oscuro, más unidades.</p>
+<div class="tabla"><table class="hp"><tr><th class="l">Producto</th>{% for h in hp.horas %}<th>{{h}}</th>{% endfor %}<th>Total</th><th>Pico</th></tr>
+{% for f in hp.filas %}{% set mx = f.por_hora|max %}<tr><td class="l">{{f.producto}}</td>{% for q in f.por_hora %}<td style="background:rgba(47,111,159,{{ '%.2f'|format(0.08 + 0.72 * q / mx) if q and mx else 0 }});{{ 'color:#fff;' if mx and q / mx > 0.6 }}">{{ '%g'|format(q) if q else '' }}</td>{% endfor %}<td>{{'%g'|format(f.total)}}</td><td>{{f.pico}}:00</td></tr>{% endfor %}
+</table></div></section>{% endif %}
 {% endblock %}
 {% block js %}<script src="/static/chart.umd.js"></script><script>
 LZ.base();

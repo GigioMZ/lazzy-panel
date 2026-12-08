@@ -2,7 +2,7 @@
 <div class="cab"><h1>{{ {"vitrina": "Vitrina", "pedidos": "Pedidos"}.get(v, "Inventario") }}</h1></div>
 {% if v == "vitrina" %}<p class="sub">Lo que salió del congelador y hasta cuándo dura. Se anota por el bot: «saqué 8 cheesecake berries, 4 brownies».</p>
 {% elif v == "pedidos" %}<p class="sub">Qué pedirle a cada proveedor para llegar al próximo pedido con stock, respetando su pedido mínimo. En el bot: /pedido.</p>
-{% else %}<p class="sub">Lo que debería haber hoy: último stock de FUDO, más lo que llegó, menos lo vendido. {{tip('stock')}}</p>{% endif %}
+{% else %}<p class="sub">Lo que debería haber hoy: último conteo, más lo que llegó, menos lo vendido (al día, con FUDO) y lo que se botó. {{tip('stock')}}</p>{% endif %}
 {% if not filas %}<p class="aviso">Todavía no hay stock cargado. Exporta el stock en FUDO y sube el ZIP en <a href="/cargar">Subir archivos</a>. Desde ahí el panel lleva la cuenta solo.</p>
 {% else %}
 {% if msg %}<p class="aviso ok">{{msg}}</p>{% endif %}
@@ -45,7 +45,7 @@
 {% else %}
 <div class="tarjetas"><div class="tarjeta"><div class="t">Stock a costo</div><div class="n">{{valor|clp}}</div><div class="d">sin IVA, productos con costo cargado</div></div>
 <div class="tarjeta"><div class="t">Merma de {{mes|mesl}} {{tip('merma')}}</div><div class="n">{{merma|clp}}</div><div class="d">{% if falta_ventas %}faltan ventas de FUDO hasta el {{falta_ventas[8:10]}}/{{falta_ventas[5:7]}} para calcular la del último stock{% elif merma < 0 %}recuperado: apareció lo que faltaba antes{% else %}se resta de la utilidad del mes{% endif %}</div></div>
-<div class="tarjeta"><div class="t">Último stock subido</div><div class="n">{{ultimo[8:10]}}-{{ultimo[5:7]}}</div><div class="d">hace {{dias}} día{{'s' if dias != 1}}{% if dias > 10 %}. Conviene subirlo de nuevo{% endif %}</div></div></div>
+<div class="tarjeta"><div class="t">Último conteo</div><div class="n">{{ultimo[8:10]}}-{{ultimo[5:7]}}</div><div class="d">hace {{dias}} día{{'s' if dias != 1}}{% if dias > 8 %}. Toca contar (lunes antes de abrir){% endif %}</div></div></div>
 
 {% if sug %}<form class="panel bloque" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="vincular">
 <h2>Vincular con sus facturas</h2><p class="sub">Encontré estos productos en las facturas. Al vincularlos, cada pedido que llegue por el bot suma solo al stock (y actualiza su costo).</p>
@@ -81,8 +81,9 @@
 {% endif %}
 {% endif %}
 {% if v not in ("vitrina", "pedidos") %}<section class="bloque"><h2>Cómo mantenerlo</h2><ul class="det"><li>Cuando llega un pedido: manden la factura al bot. Si sus productos están vinculados, el stock sube solo.</li>
-<li>Las ventas se descuentan con lo que llega de FUDO (por la API, cada 15 minutos). El stock de FUDO se toma solo los lunes en la mañana y el último día del mes al cierre.</li>
+<li>Las ventas se descuentan solas con lo que llega de FUDO (cada 15 minutos). Con las facturas que llegan al bot y la merma anotada, el panel lleva el stock al día.</li>
+<li>Cada lunes antes de abrir: contar vitrina y congelador y mandarlo al bot en un mensaje («quedan 9 barras choco frambuesa, 6 brownies…»; /conteo da la lista). Lo que no calce es la merma real.</li>
 <li>Cuando saquen algo del congelador: al bot, «saqué 8 cheesecake berries, 4 brownies». El último día de cada tanda, el bot avisa lo que quedaría con una idea para venderlo.</li>
 <li>Antes de pedir: /pedido en el bot, o la tabla de arriba.</li>
-<li>Cuando ajusten el stock en FUDO (merma, conteo de vitrina) y al cierre de cada mes: exporten el stock y súbanlo. El panel compara, registra la merma y sigue desde lo contado.</li></ul></section>{% endif %}
+</ul></section>{% endif %}
 {% endblock %}

@@ -266,7 +266,6 @@ def ciclo(con, ahora=None, cl=None):
         if not ult_p or (ahora.replace(tzinfo=None) - datetime.fromisoformat(ult_p)).total_seconds() > 3600:
             res["productos"] = sincronizar_productos(con, cl, hoy)
             _marcar(con, "fudo_productos", ahora.replace(tzinfo=None).isoformat(timespec="seconds"))
-        res["stock"] = stock_automatico(con, ahora.replace(tzinfo=None))
         hist = _param(con, "fudo_historico_hasta")          # la carga histórica avanza hacia atrás, un mes por vuelta
         inicio = con.execute("SELECT MIN(fecha) FROM venta_hora").fetchone()[0] or (hoy - timedelta(days=365)).isoformat()
         tope = date.fromisoformat(hist) if hist else hoy - timedelta(days=3)
@@ -339,7 +338,7 @@ def derivar(con, desde, hasta, hora_por="apertura", alias=None):
     hora, prod, medio, origen, cobrado, lista = {}, {}, {}, {}, {}, {}
     for v in ventas:
         f = v["fecha"]
-        h = v["hora"] if hora_por == "cierre" else _local(json.loads(v["json"])["attributes"].get("createdAt")).hour   # FUDO agrupa por apertura
+        h = v["hora"] if hora_por == "cierre" or not v["creado"] else int(v["creado"][11:13])   # FUDO agrupa por hora de apertura
         items = con.execute("SELECT * FROM fudo_item WHERE venta_id=? AND cancelado=0", (v["id"],)).fetchall()
         b = sum(_bruto_item(r) for r in items)
         k = (f, h)
@@ -439,24 +438,11 @@ def activa(con, ahora=None):
     return (ahora - datetime.fromisoformat(u)).total_seconds() < 3 * 3600
 
 
-def stock_automatico(con, ahora):
-    """Conteo de stock desde FUDO en las mismas fechas en que antes se subía el ZIP: lunes en la mañana (refleja hasta el
-    domingo) y el último día del mes después del cierre (refleja hasta ese día). Usa la foto de stock recién traída."""
-    from . import stock as ST
-    hoy = ahora.date()
-    if hoy.weekday() == 0 and ahora.hour >= 6:
-        corte = (hoy - timedelta(days=1)).isoformat()
-    elif (hoy + timedelta(days=1)).month != hoy.month and ahora.hour >= 22:
-        corte = hoy.isoformat()
-    else:
-        return None
-    if con.execute("SELECT 1 FROM stock_conteo WHERE fecha=? AND origen='archivo' AND corte=?", (hoy.isoformat(), corte)).fetchone():
-        return None
-    filas = [{"producto": r["nombre"], "cantidad": r["stock"], "minimo": r["stock_min"]} for r in con.execute(
-        "SELECT nombre, stock, stock_min FROM fudo_producto WHERE control_stock=1 AND activo=1 AND stock IS NOT NULL")]
-    if not filas:
-        return None
-    return ST.guardar(con, filas, fecha=hoy.isoformat(), corte=corte)
+def stock_fudo(con):
+    """Lo que FUDO dice que hay (solo productos con control de stock). Es una referencia, no un conteo: FUDO lo calcula
+    con lo que se le carga, igual que el panel; la merma real sale de contar."""
+    return {r["nombre"]: r["stock"] for r in con.execute(
+        "SELECT nombre, stock FROM fudo_producto WHERE control_stock=1 AND activo=1 AND stock IS NOT NULL")}
 
 
 def verificar(con, desde, hasta):

@@ -63,6 +63,13 @@ ESQUEMA = """BASE DE DATOS (SQLite, solo lectura con consultar_datos). Fechas 'A
 - venta_hora(fecha, hora, bruto, tickets): venta CON IVA y número de ventas por hora (FUDO).
 - venta_producto(fecha, categoria, producto, cantidad, bruto): por producto y día, CON IVA. Combos llevan "+" en el nombre.
 - venta_medio_pago(fecha, medio, bruto, tickets); venta_origen(fecha, origen, bruto, tickets).
+  Desde el 8/12/2026 estas 4 tablas se arman solas desde la API de FUDO cada 15 minutos (incluye el día en curso).
+- fudo_venta(id, creado, cerrado, fecha, hora, estado, tipo, total, personas, cliente_id): cada venta, venta por venta.
+  creado/cerrado en hora de Chile ('2026-12-07T15:04:05-03:00'); total = lo cobrado con IVA; estado 'CLOSED' = cerrada.
+- fudo_item(id, venta_id, producto, categoria, cantidad, precio, cancelado, padre_id): precio = total de la línea con IVA.
+  padre_id no nulo = adicional o parte de un combo. Sirve para ticket por venta, combinaciones y horas por producto.
+- fudo_pago(venta_id, medio, monto, cancelado); fudo_descuento(venta_id, item_id, monto, porcentaje, cancelado).
+- fudo_producto(id, nombre, categoria, precio, costo, stock, stock_min, control_stock, activo): catálogo actual de FUDO.
 - producto_costo(producto, costo, fuente): costo unitario SIN IVA vigente; producto_costo_hist(producto, desde, costo, fuente).
 - receta(producto, insumo_id, cantidad); insumo(id, nombre, unidad, cantidad_formato, precio_formato SIN IVA); insumo_hist.
 - compra(periodo, tipo_doc, rut, razon_social, folio, fecha_doc, neto, iva_rec, total, categoria): facturas de compra (SII); neto SIN IVA; tipo_doc 61 = nota de crédito.

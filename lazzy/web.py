@@ -40,6 +40,7 @@ from . import seguimiento as S
 from . import ayuda as AY
 from . import rendimiento as RD
 from . import contexto as K
+from . import en_curso as EC
 from .auth import check_password
 from .db import connect
 from .glosario import CAT_NOMBRE, CATEGORIAS_UI, GLOSARIO, GRUPO_NOMBRE
@@ -665,7 +666,7 @@ def stock_page(request: Request, v: str = ""):
                "proveedor": (pa.get(p) or {}).get("proveedor") or ""} for p in ST.productos(con)
               if p in activos or (pa.get(p) and any((pa[p] or {}).get(k) for k in ("objetivo", "proveedor")))]
     pedidos = PD.sugerido(con, cfg)
-    return page(request, "stock.html", v=v if v in ("vitrina", "pedidos") else "", vitrina=sorted(VT.estado(con), key=lambda x: (x["dias"], x["producto"])), pedidos=pedidos,
+    return page(request, "stock.html", v=v if v in ("vitrina", "pedidos") else "", vitrina=sorted(VT.estado(con, con_hoy=True), key=lambda x: (x["dias"], x["producto"])), pedidos=pedidos,
                 ajuste=ajuste, provs=provs, dias_prov=[(g["rut"], g["nombre"], g["dias"], g["minimo"]) for g in pedidos if g["rut"] and g["rut"] != "SIN_FACTURA"],
                 mensaje_pedido=PD.mensaje, sug=ST.sugerencias(con), entradas=entradas, prods=[p for p in ST.productos(con) if p in activos] or ST.productos(con),
                 hoy=date.today().isoformat(), msg=request.session.pop("msg", None), filas=filas, ajustes=aj, ultimo=ult, sin_vinculo=sin_vinculo,
@@ -828,7 +829,8 @@ def turnos_page(request: Request):
     horas = {d: GS.horas_por_turno(con, d, d0, d1) for d in range(6)}
     return page(request, "turnos.html", tur=tur, dias=GS.DIAS, graf=json.dumps({"horas": horas}), msg=request.session.pop("msg", None),
                 presets=[(k, v[0]) for k, v in pres.items() if k != "anio"],
-                clave=clave, nombre=nombre, d0=d0, d1=d1, ultimo=ultimo, meses=list(reversed(F.periodos(con))), mes=mes)
+                clave=clave, nombre=nombre, d0=d0, d1=d1, ultimo=ultimo, meses=list(reversed(F.periodos(con))), mes=mes,
+                hp=EC.horas_producto(con, d0.isoformat(), d1.isoformat()))
 
 
 @app.get("/costos-fijos", response_class=HTMLResponse)

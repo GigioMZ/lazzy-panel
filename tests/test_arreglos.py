@@ -87,12 +87,12 @@ def test_un_mes_se_compara_con_el_mes_anterior_completo():
     assert T.anterior(date(2026, 3, 1), date(2026, 3, 31)) == (date(2026, 2, 1), date(2026, 2, 28))
 
 
-def test_vitrina_en_pausa_no_aparece_en_menu_ni_rutina(tmp_path):
+def test_vitrina_activa_aparece_en_menu_y_rutina(tmp_path):
     from lazzy import ayuda as AY
     c, con = client(tmp_path)
     login(c)
-    assert "?v=vitrina" not in c.get("/stock").text
-    assert not any("vitrina" in x["corto"] for x in AY.rutina(con))
+    assert "?v=vitrina" in c.get("/stock").text
+    assert any("vitrina" in x["corto"] for x in AY.rutina(con))
 
 
 def test_varias_bolsas_al_mismo_producto_promedian():

@@ -55,7 +55,8 @@ def turnos(con):
 
 def analisis_turnos(con, desde=None, hasta=None, semanas=8):
     """Venta de cada turno en un rango de fechas (por defecto, las últimas `semanas` con ventas cargadas).
-    La venta de cada hora se asigna a quien está de turno; una hora partida (16:30) se reparte en proporción."""
+    Con la API de FUDO, cada venta va entera a quien estaba de turno cuando se abrió. Los días sin API (Excel), la venta
+    de cada hora se asigna a quien está de turno y una hora partida (16:30) se reparte en proporción."""
     fin = con.execute("SELECT MAX(fecha) FROM venta_hora").fetchone()[0]
     if not fin:
         return {"personas": [], "turnos": []}
@@ -63,14 +64,26 @@ def analisis_turnos(con, desde=None, hasta=None, semanas=8):
     desde = desde or hasta - timedelta(days=7 * semanas - 1)
     ts = turnos(con)
     por_turno = {t["id"]: {"venta": 0.0, "tickets": 0.0, "dias": set()} for t in ts}
-    for r in con.execute("SELECT fecha, hora, bruto, tickets FROM venta_hora WHERE fecha BETWEEN ? AND ? AND hora >= 0",
-                         (desde.isoformat(), hasta.isoformat())):
+    filas = []
+    api = set()
+    try:
+        for v in con.execute("SELECT v.fecha, v.creado, (SELECT SUM(i.precio) FROM fudo_item i WHERE i.venta_id=v.id AND i.cancelado=0) b "
+                             "FROM fudo_venta v WHERE v.estado='CLOSED' AND v.fecha BETWEEN ? AND ? AND v.creado IS NOT NULL",
+                             (desde.isoformat(), hasta.isoformat())):
+            m = int(v["creado"][11:13]) + int(v["creado"][14:16]) / 60
+            filas.append({"fecha": v["fecha"], "hora": m, "bruto": v["b"] or 0, "tickets": 1, "exacta": True})
+            api.add(v["fecha"])
+    except Exception:       # base sin las tablas de la API
+        filas, api = [], set()
+    filas += [dict(r, exacta=False) for r in con.execute("SELECT fecha, hora, bruto, tickets FROM venta_hora WHERE fecha BETWEEN ? AND ? AND hora >= 0",
+                                                         (desde.isoformat(), hasta.isoformat())) if r["fecha"] not in api]
+    for r in filas:
         d = date.fromisoformat(r["fecha"]).weekday()
         for t in ts:
             if t["dia"] != d:
                 continue
             a, b = _horas(t["desde"]), _horas(t["hasta"])
-            frac = max(0.0, min(b, r["hora"] + 1) - max(a, r["hora"]))
+            frac = (1.0 if a <= r["hora"] < b else 0.0) if r["exacta"] else max(0.0, min(b, r["hora"] + 1) - max(a, r["hora"]))
             if frac:
                 x = por_turno[t["id"]]
                 x["venta"] += r["bruto"] * frac

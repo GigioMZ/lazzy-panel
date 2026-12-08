@@ -154,12 +154,3 @@ def test_pasa_a_oficial_solo_si_calza(monkeypatch):
     FA._marcar(con, "fudo_ultimo", "2026-01-01T00:00:00")             # API caída: vuelven los Excel
     assert "Subir ventas y productos de FUDO" in [r["corto"] for r in A.rutina(con)]
 
-
-def test_stock_automatico():
-    con = connect(":memory:")
-    con.execute("INSERT INTO fudo_producto(id,nombre,stock,stock_min,control_stock,activo) VALUES (1,'Brownies',14,5,1,1),(2,'Latte',0,NULL,0,1)")
-    assert FA.stock_automatico(con, datetime(2026, 12, 9, 10)) is None              # miércoles: nada
-    r = FA.stock_automatico(con, datetime(2026, 12, 14, 7))                          # lunes
-    assert r["corte"] == "2026-12-13" and con.execute("SELECT cantidad FROM stock_conteo WHERE producto='Brownies'").fetchone()[0] == 14
-    assert FA.stock_automatico(con, datetime(2026, 12, 14, 9)) is None               # una vez
-    assert FA.stock_automatico(con, datetime(2026, 12, 31, 22, 30))["corte"] == "2026-12-31"

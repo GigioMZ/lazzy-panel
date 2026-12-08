@@ -9,7 +9,7 @@ from . import finance as F
 from . import stock as ST
 
 VIDA = 4        # días en vitrina si no se configuró otro
-ACTIVA = False  # en pausa hasta conectar la API de FUDO (ventas al día): sin pestaña, sin recordatorio ni avisos
+ACTIVA = True   # con la API de FUDO las ventas llegan al día: la vitrina ya no estima
 _SACA = r"^\s*(?:hoy\s+)?(?:saqu[eé]|sacamos|sac[oó]|saco|pas[eé]|pasamos|puse|pusimos)\s+(?:a (?:la )?vitrina:?\s+)?(.+)$"
 _CONTEO = r"^\s*(?:en (?:la )?)?vitrina:?\s+(?:quedan|queda|hay)\s+(.+)$"
 
@@ -70,7 +70,7 @@ def _mermas(con):
     return out
 
 
-def estado(con, hoy=None):
+def estado(con, hoy=None, con_hoy=False):
     """Tandas que siguen en vitrina con lo que se estima que queda de cada una. Las ventas de los días aún no subidos
     desde FUDO se estiman con el ritmo de las últimas 4 semanas."""
     hoy = hoy or date.today()
@@ -92,7 +92,7 @@ def estado(con, hoy=None):
                 if f["fecha"] == ds and f["tipo"] == "saca":
                     lotes.append({"producto": p, "fecha": ds, "sacados": f["cantidad"], "quedan": f["cantidad"],
                                   "ultimo_dia": (d + timedelta(days=v - 1)).isoformat(), "vida": v})
-            if d < hoy:     # lo de hoy todavía no se vende
+            if d < hoy or (con_hoy and d == hoy and ult and ds <= ult):     # lo de hoy cuenta solo si ya llegó de FUDO
                 if ult and ds <= ult:
                     usa = reales.get(p, {}).get(ds, 0)
                 else:
