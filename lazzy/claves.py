@@ -33,8 +33,18 @@ def probar_anthropic(clave):
         raise ValueError(f"La clave de Anthropic no funciona (respuesta {r.status_code}). Revísala en console.anthropic.com.")
 
 
-def guardar(token=None, clave=None, probar=True, token_asesor=None):
+def guardar(token=None, clave=None, probar=True, token_asesor=None, fudo_key=None, fudo_secret=None):
     actual = leer()
+    if fudo_key or fudo_secret:
+        if not (fudo_key and fudo_secret):
+            raise ValueError("Pega las dos: la API Key y el API Secret del usuario de FUDO.")
+        if probar:
+            from . import fudo_api
+            try:
+                fudo_api.probar(fudo_key, fudo_secret)
+            except fudo_api.ErrorFudo as e:
+                raise ValueError(str(e))
+        actual["FUDO_API_KEY"], actual["FUDO_API_SECRET"] = fudo_key, fudo_secret
     if token_asesor:
         actual["ASESOR_NOMBRE"] = probar_telegram(token_asesor) if probar else actual.get("ASESOR_NOMBRE", "")
         if actual["ASESOR_NOMBRE"] and actual["ASESOR_NOMBRE"] == actual.get("BOT_NOMBRE"):
@@ -60,4 +70,4 @@ def guardar(token=None, clave=None, probar=True, token_asesor=None):
 def estado():
     c = leer()
     return {"telegram": bool(c.get("TELEGRAM_TOKEN")), "anthropic": bool(c.get("ANTHROPIC_API_KEY")),
-            "nombre": c.get("BOT_NOMBRE", ""), "asesor": bool(c.get("TELEGRAM_TOKEN_ASESOR")), "asesor_nombre": c.get("ASESOR_NOMBRE", "")}
+            "nombre": c.get("BOT_NOMBRE", ""), "asesor": bool(c.get("TELEGRAM_TOKEN_ASESOR")), "asesor_nombre": c.get("ASESOR_NOMBRE", ""), "fudo": bool(c.get("FUDO_API_KEY"))}

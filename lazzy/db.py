@@ -353,7 +353,24 @@ def _m24(con):
                 "respuesta TEXT, creado TEXT, terminado TEXT)")
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23, _m24]
+def _m25(con):
+    """Datos que llegan por la API de FUDO, tal como vienen (se comparan con los Excel antes de ser la fuente oficial)."""
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS fudo_venta(id INTEGER PRIMARY KEY, creado TEXT, cerrado TEXT, fecha TEXT, hora INTEGER, estado TEXT, tipo TEXT,
+        total REAL, personas INTEGER, cliente_id INTEGER, json TEXT, sincronizado TEXT);
+    CREATE INDEX IF NOT EXISTS ix_fudo_venta_fecha ON fudo_venta(fecha);
+    CREATE TABLE IF NOT EXISTS fudo_item(id INTEGER PRIMARY KEY, venta_id INTEGER, producto_id INTEGER, producto TEXT, categoria TEXT,
+        cantidad REAL, precio REAL, cancelado INTEGER, creado TEXT);
+    CREATE INDEX IF NOT EXISTS ix_fudo_item_venta ON fudo_item(venta_id);
+    CREATE TABLE IF NOT EXISTS fudo_pago(id INTEGER PRIMARY KEY, venta_id INTEGER, medio TEXT, monto REAL, cancelado INTEGER);
+    CREATE TABLE IF NOT EXISTS fudo_descuento(id INTEGER PRIMARY KEY, venta_id INTEGER, item_id INTEGER, monto REAL, porcentaje REAL, cancelado INTEGER);
+    CREATE TABLE IF NOT EXISTS fudo_producto(id INTEGER PRIMARY KEY, nombre TEXT, categoria TEXT, precio REAL, costo REAL, stock REAL,
+        stock_min REAL, control_stock INTEGER, activo INTEGER, actualizado TEXT);
+    CREATE TABLE IF NOT EXISTS fudo_stock_foto(fecha TEXT, producto_id INTEGER, producto TEXT, stock REAL, PRIMARY KEY(fecha, producto_id));
+    """)
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23, _m24, _m25]
 
 
 def migrar(con):

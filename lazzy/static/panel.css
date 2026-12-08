@@ -501,3 +501,4 @@ details.plegado>summary{cursor:pointer;list-style:none}details.plegado>summary::
 @media (prefers-reduced-motion:reduce){.as,.as-fab{transition:none}.as-piensa li.ahora::before,.as-puntos i{animation:none}}
 @media print{.as,.as-fab{display:none}}
 .as-pagina .as-cab{padding:10px 16px}.as-pagina .as-titulo{font-size:20px}
+.json-ej{white-space:pre-wrap;font-size:12px;background:#fff;border:1px solid var(--linea);border-radius:10px;padding:12px;max-height:480px;overflow:auto}

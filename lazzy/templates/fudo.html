@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block title %}Conexión con FUDO{% endblock %}{% block main %}
+<div class="cab"><h1>Conexión con FUDO</h1></div>
+<p class="sub">Con la API de FUDO (plan Pro) las ventas, los productos y el stock llegan solos, venta por venta, cada 15 minutos. Durante 2 semanas se comparan con los Excel; cuando calcen, los Excel dejan de ser necesarios.</p>
+{% if msg %}<p class="aviso">{{msg}}</p>{% endif %}
+<p><span class="st {{'ok' if claves.fudo else 'warn'}}">{{'Conectado' if claves.fudo else 'Sin conectar'}}</span>
+{% if est.ultimo %} Última sincronización: {{est.ultimo[8:10]}}/{{est.ultimo[5:7]}} {{est.ultimo[11:16]}}.{% endif %}
+{% if est.error %} <span class="st bad">Error: {{est.error}}</span>{% endif %}</p>
+
+{% if not claves.fudo %}<section class="bloque"><h2>Cómo conectarlo (10 minutos)</h2><ol class="pasos-as">
+<li>En FUDO: <b>Aplicaciones externas → API Pública General</b> → activar. Si pregunta para qué, «panel de gestión interno».</li>
+<li>En FUDO: <b>Administración → Usuarios → Nuevo usuario</b>. Nombre «Panel Lazzy» (correo, por ejemplo api@lazzycoffee.cl). Rol: uno que pueda <b>ver ventas, productos, stock y clientes</b>. El panel solo lee: no puede cambiar nada en FUDO.</li>
+<li>Abre ese usuario y copia la <b>API Key</b>. Luego toca <b>Establecer</b> para generar el <b>API Secret</b> y cópialo al tiro: se muestra una sola vez.</li>
+<li>Pega las dos aquí abajo y toca «Probar y guardar». Nunca las mandes por chat.</li></ol></section>{% endif %}
+
+<section class="bloque"><h2>{{'Cambiar las credenciales' if claves.fudo else 'Credenciales'}}</h2>
+<form method="post" class="ev-form"><input type="hidden" name="csrf" value="{{csrf}}">
+<div class="campos dos-c"><label class="campo"><span>API Key</span><input type="password" name="api_key" autocomplete="off" required></label>
+<label class="campo"><span>API Secret</span><input type="password" name="api_secret" autocomplete="off" required></label></div>
+<button class="btn">Probar y guardar</button> <span class="nota">Quedan solo en el servidor, en un archivo protegido.</span></form></section>
+
+{% if claves.fudo %}
+<section class="bloque"><h2>Lo que ya llegó</h2>
+<div class="tarjetas cuatro"><div class="tarjeta"><div class="t">Ventas</div><div class="n">{{est.ventas}}</div><div class="d">{% if est.rango[0] %}del {{est.rango[0]}} al {{est.rango[1]}}{% endif %}</div></div>
+<div class="tarjeta"><div class="t">Productos vendidos (líneas)</div><div class="n">{{est.items}}</div></div>
+<div class="tarjeta"><div class="t">Productos en FUDO</div><div class="n">{{est.productos}}</div><div class="d">{{prods.st or 0}} con control de stock · {{prods.act or 0}} activos</div></div>
+<div class="tarjeta"><div class="t">Historia cargada desde</div><div class="n" style="font-size:24px">{{est.historico_hasta or '—'}}</div><div class="d">Avanza un mes cada 15 minutos</div></div></div>
+<form method="post" class="fila"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="sincronizar"><button class="btn sec mini">Sincronizar ahora</button></form></section>
+
+<section class="bloque"><h2>Excel contra API, día por día</h2><p class="sub">Venta con IVA. Si la diferencia es cero o casi, la API calza con lo que mostraba el panel.</p>
+<div class="tabla"><table><tr><th>Día</th><th>Excel</th><th>Ventas</th><th>API</th><th>Ventas</th><th>Diferencia</th></tr>
+{% for r in comp %}<tr><td>{{r.fecha}}</td><td>{{r.excel|clp if r.excel is not none else '—'}}</td><td>{{r.excel_n or '—'}}</td><td>{{r.api|clp if r.api is not none else '—'}}</td><td>{{r.api_n or '—'}}</td>
+<td>{% if r.dif is not none %}<span class="{{'st ok' if r.dif|abs < 100 else 'st warn'}}">{{r.dif|clp}}</span>{% else %}—{% endif %}</td></tr>{% else %}<tr><td colspan="6" class="nota">Todavía no hay datos.</td></tr>{% endfor %}</table></div></section>
+
+{% if medios %}<section class="bloque"><h2>Medios de pago</h2><div class="tabla"><table><tr><th class="l">Medio</th><th>Pagos</th><th>Monto</th></tr>
+{% for m in medios %}<tr><td class="l">{{m.medio or '—'}}</td><td>{{m.n}}</td><td>{{(m.m or 0)|clp}}</td></tr>{% endfor %}</table></div></section>{% endif %}
+
+{% if ejemplo %}<details class="plegado bloque"><summary><h2>Ejemplo de una venta (para revisar el formato)</h2></summary>
+{% if items %}<div class="tabla"><table><tr><th class="l">Producto</th><th class="l">Categoría</th><th>Cantidad</th><th>Precio</th><th>Anulado</th></tr>
+{% for i in items %}<tr><td class="l">{{i.producto}}</td><td class="l">{{i.categoria or '—'}}</td><td>{{i.cantidad}}</td><td>{{i.precio}}</td><td>{{'sí' if i.cancelado else ''}}</td></tr>{% endfor %}</table></div>{% endif %}
+<pre class="json-ej">{{ejemplo}}</pre></details>{% endif %}
+{% endif %}
+{% endblock %}

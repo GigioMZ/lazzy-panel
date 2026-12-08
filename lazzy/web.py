@@ -92,7 +92,7 @@ NAV = [("Inicio", [("/", "Inicio")]),
        ("Resultados", [("/resultados", "Estado de resultados"), ("/mes", "Cierre del mes"), ("/impuestos", "IVA y F29"),
                        ("/simulador", "Simulador")]),
        ("Negocio", [("/asesor", "Asesor"), ("/calendario", "Calendario y clima"), ("/bitacora", "Bitácora de decisiones"), ("/ficha", "Ficha del negocio")]),
-       ("Configuración", [("/cargar", "Subir archivos"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios"), ("/ayuda", "Ayuda")])]
+       ("Configuración", [("/cargar", "Subir archivos"), ("/fudo", "Conexión con FUDO"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios"), ("/ayuda", "Ayuda")])]
 # páginas de detalle que viven dentro de una sub-pestaña
 DETALLE = {"/receta": "/productos", "/proveedor": "/compras"}
 
@@ -1520,3 +1520,52 @@ async def api_asesor_nueva(request: Request):
     u = _api_csrf(request)
     AS.olvidar(db(), _chat_de(u))
     return {"ok": True}
+
+
+
+# ================================================================ conexión con FUDO (API)
+
+@app.get("/fudo", response_class=HTMLResponse)
+def fudo_page(request: Request):
+    user(request)
+    from . import fudo_api as FA
+    from . import claves
+    con = db()
+    ej = con.execute("SELECT json FROM fudo_venta WHERE estado='CLOSED' ORDER BY cerrado DESC LIMIT 1").fetchone()
+    items = []
+    if ej:
+        vid = json.loads(ej[0])["id"]
+        items = [dict(r) for r in con.execute("SELECT * FROM fudo_item WHERE venta_id=?", (int(vid),))]
+    prods = con.execute("SELECT COUNT(*) n, SUM(control_stock) st, SUM(activo) act FROM fudo_producto").fetchone()
+    return page(request, "fudo.html", claves=claves.estado(), est=FA.estado(con), comp=FA.comparar(con),
+                ejemplo=json.dumps(json.loads(ej[0]), ensure_ascii=False, indent=1)[:6000] if ej else None, items=items,
+                prods=dict(prods), msg=request.session.pop("msg", None),
+                medios=[dict(r) for r in con.execute("SELECT medio, COUNT(*) n, SUM(monto) m FROM fudo_pago GROUP BY medio ORDER BY m DESC")])
+
+
+@app.post("/fudo")
+async def fudo_post(request: Request):
+    f = await form(request)
+    from . import fudo_api as FA
+    from . import claves
+    if f.get("accion") == "sincronizar":
+        import threading
+
+        def correr():
+            c2 = connect(DB_PATH)
+            try:
+                FA.ciclo(c2)
+            except Exception:
+                log.exception("sincronizar FUDO desde el panel")
+            finally:
+                c2.close()
+        threading.Thread(target=correr, daemon=True).start()
+        request.session["msg"] = "Sincronizando en segundo plano. Recarga en un minuto."
+        return RedirectResponse("/fudo", 303)
+    k, s_ = str(f.get("api_key") or "").strip(), str(f.get("api_secret") or "").strip()
+    try:
+        claves.guardar(fudo_key=k or None, fudo_secret=s_ or None)
+        request.session["msg"] = "Conectado con FUDO. La primera sincronización parte en menos de un minuto."
+    except ValueError as e:
+        request.session["msg"] = str(e)
+    return RedirectResponse("/fudo", 303)

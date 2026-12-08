@@ -758,6 +758,7 @@ def main():
         from . import bot_asesor
         threading.Thread(target=bot_asesor.correr, args=(tok_asesor, db), daemon=True, name="asesor").start()
     offset, espera = None, 1
+    ultimo_fudo = 0.0
     log.info("bot iniciado")
     while True:
         try:
@@ -769,6 +770,13 @@ def main():
                 K.actualizar(con, ahora.date())       # clima y feriados, una vez al día
             except Exception:
                 log.exception("no se pudo actualizar clima y feriados")
+            if time.time() - ultimo_fudo > 900:          # API de FUDO cada 15 minutos
+                ultimo_fudo = time.time()
+                try:
+                    from . import fudo_api as FA
+                    FA.ciclo(con, ahora)
+                except Exception:
+                    log.exception("no se pudo sincronizar con FUDO")
             if AL.toca(con, ahora):
                 AL.revisar(con, ahora.date(), asesor=bool(claves.leer().get("TELEGRAM_TOKEN_ASESOR")))
                 enviar_recordatorios(con, tg, ahora.date())
