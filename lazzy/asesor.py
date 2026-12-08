@@ -713,8 +713,29 @@ def modelo_para(con, pedido="opus", hoy=None):
     return pedido, None
 
 
+PASOS = {"consultar_datos": "Consultando la base de datos", "resultado_mes": "Revisando el estado de resultados de {periodo}",
+         "comparar_semana": "Comparando la semana con semanas normales", "productos": "Revisando márgenes por producto",
+         "simular_precio": "Simulando {producto} a ${precio_nuevo}", "efecto_dia": "Midiendo el {fecha} contra días normales",
+         "salud_datos": "Revisando qué datos faltan", "revisar_precios": "Revisando precios bajo la meta",
+         "buscar_conversaciones": "Buscando en conversaciones pasadas", "proponer": "Preparando una propuesta",
+         "evaluar_decision": "Registrando el resultado de una decisión", "memoria": "Actualizando su memoria"}
+
+
+def paso(nombre_h, args):
+    if nombre_h == "memoria" and args.get("comando") == "ver":
+        return "Leyendo su memoria"
+    try:
+        return PASOS.get(nombre_h, nombre_h).format(**{k: v for k, v in args.items() if isinstance(v, (str, int))})
+    except (KeyError, IndexError, ValueError):
+        return PASOS.get(nombre_h, nombre_h).split(" {")[0]
+
+
+FORMATO_PANEL = ("FORMATO: estás en el panel web, no en Telegram. Puedes usar markdown simple: **negritas**, listas con guiones, "
+                 "títulos cortos con ### y tablas chicas (máximo 6 filas) cuando comparas números. Sigue siendo directo y corto.")
+
+
 def preguntar(con, texto, chat_id=0, usuario="", modo="normal", tipo="pregunta", http=httpx, hoy=None, guardar=True,
-              adjuntos=None, max_tokens=None):
+              adjuntos=None, max_tokens=None, avisar=None, formato="telegram"):
     """Una vuelta de conversación. modo: normal (Opus, esfuerzo medio), fondo (Opus, esfuerzo alto), informe.
     Devuelve {"texto", "propuestas": [ids], "usd", "modelo", "aviso"}."""
     clave_modelo, aviso = modelo_para(con, "opus", hoy)
@@ -728,7 +749,7 @@ def preguntar(con, texto, chat_id=0, usuario="", modo="normal", tipo="pregunta",
     quien = nombre(usuario) if usuario else "Guille"
     persona = (f"Hablas con {quien}." + (" Es el dueño: decide y aprueba." if quien == "Guille" else
                                          " Es la encargada: ejecuta en el local; las decisiones grandes las aprueba Guille." if quien == "Javi" else ""))
-    dinamico = "HOY:\n" + hoy_texto(con, hoy) + "\n\n" + persona + (f"\n\nRESUMEN DE LA CONVERSACIÓN ANTERIOR CON {quien.upper()}:\n{resumen}" if resumen else "")
+    dinamico = "HOY:\n" + hoy_texto(con, hoy) + "\n\n" + persona + ("\n\n" + FORMATO_PANEL if formato == "panel" else "") + (f"\n\nRESUMEN DE LA CONVERSACIÓN ANTERIOR CON {quien.upper()}:\n{resumen}" if resumen else "")
     system = [{"type": "text", "text": INSTRUCCIONES + "\n\n" + ESQUEMA},
               {"type": "text", "text": "TU MEMORIA DEL NEGOCIO (archivos que mantienes con la herramienta memoria):\n\n" + M.todo(con),
                "cache_control": {"type": "ephemeral", "ttl": "1h"}},
@@ -760,14 +781,23 @@ def preguntar(con, texto, chat_id=0, usuario="", modo="normal", tipo="pregunta",
         if j.get("stop_reason") == "pause_turn":
             msgs.append({"role": "assistant", "content": bloques})
             continue
+        if avisar:
+            for b in bloques:
+                if b.get("type") == "server_tool_use" and b.get("name") == "web_search":
+                    avisar(f"Buscando en internet: {(b.get('input') or {}).get('query', '')}")
         if not usos:
             break
+        if avisar:
+            for b in usos:
+                avisar(paso(b["name"], b.get("input") or {}))
         msgs.append({"role": "assistant", "content": bloques})
         msgs.append({"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": b["id"], "content": _registrar_accion(con, quien, b, ejecutar(con, b["name"], b.get("input") or {}, turno, quien))}
             for b in usos]})
     _registrar(con, usuario, tipo, modelo, total, usd)
-    txt = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip().replace("**", "")
+    txt = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
+    if formato != "panel":
+        txt = txt.replace("**", "")
     txt = txt or "No logré armar una respuesta con los datos. Pregúntame más específico."
     if DICE_QUE_GUARDO.search(txt) and not turno.get("escrituras") and not turno["propuestas"]:
         txt += "\n\n(Control automático: en esta respuesta no se guardó nada en la memoria. Si querías que quedara anotado, pídemelo de nuevo.)"

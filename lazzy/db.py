@@ -347,7 +347,13 @@ def _m23(con):
         pass
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23]
+def _m24(con):
+    """Preguntas al asesor desde el chat del panel: corren en segundo plano y el navegador consulta su avance."""
+    con.execute("CREATE TABLE IF NOT EXISTS asesor_trabajo(id TEXT PRIMARY KEY, usuario TEXT, chat_id INTEGER, estado TEXT, pasos TEXT, "
+                "respuesta TEXT, creado TEXT, terminado TEXT)")
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23, _m24]
 
 
 def migrar(con):

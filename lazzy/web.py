@@ -9,7 +9,7 @@ try:
     import tomllib
 except ModuleNotFoundError:  # Python < 3.11
     import tomli as tomllib
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -1377,3 +1377,146 @@ async def asesor_post(request: Request):
         except M.ErrorMemoria as e:
             request.session["msg"] = str(e)
     return RedirectResponse("/asesor", 303)
+
+
+# ================================================================ chat del asesor (en todas las páginas)
+
+def _chat_de(usuario):
+    """Cada persona tiene su conversación del panel (la de Guille es la -1, que ya tenía historia)."""
+    return -2 if "javi" in (usuario or "").lower() else PANEL_CHAT
+
+
+def _api_csrf(request: Request):
+    u = user(request)
+    if not secrets.compare_digest(request.headers.get("x-csrf", ""), request.session.get("csrf", "x")):
+        raise HTTPException(403, "Sesión expirada, recarga la página")
+    return u
+
+
+def _propuesta_json(con, i):
+    d = con.execute("SELECT id, que, por_que, quien, impacto, como_medir, revisar, estado FROM decision WHERE id=?", (i,)).fetchone()
+    return dict(d) if d else None
+
+
+SUGERENCIAS = {
+    None: ["¿Cómo vamos este mes contra la meta?", "¿Qué es lo más importante que deberíamos cambiar ahora?", "¿Qué haría para el aniversario del 11?"],
+    "Inicio": ["Explícame estos números en simple", "¿Qué es lo más importante que deberíamos cambiar ahora?", "¿Cómo vamos contra la meta del mes?"],
+    "Ventas": ["¿Por qué bajó la venta esta semana?", "¿Qué horario conviene reforzar?", "¿Qué día de la semana rinde menos y qué hago?"],
+    "Productos": ["¿Qué precio debería revisar primero?", "¿Qué producto conviene sacar o cambiar?", "Simula subir el latte a $3.790"],
+    "Stock": ["¿La merma de este mes es normal?", "¿Qué estamos pidiendo de más?", "¿Qué se vence primero?"],
+    "Compras": ["¿Qué proveedor subió más este año?", "¿Dónde podemos bajar costos?", "¿Algún gasto raro este mes?"],
+    "Equipo": ["¿Los turnos calzan con las horas de más venta?", "¿Conviene abrir los sábados en la tarde?"],
+    "Resultados": ["¿Por qué ganamos menos este mes?", "¿Qué nos falta para llegar al 25% de ganancia?", "¿Cuánto tenemos que apartar para impuestos?"],
+    "Negocio": ["¿Qué fecha especial viene y qué hacemos?", "Revisa la estrategia y dime qué cambiarías", "¿Qué aprendimos de las últimas decisiones?"],
+}
+
+
+@app.get("/api/asesor")
+def api_asesor(request: Request, seccion: str = ""):
+    u = user(request)
+    con = db()
+    chat = _chat_de(u)
+    rows = con.execute("SELECT id, rol, texto, creado FROM asesor_msg WHERE chat_id=? ORDER BY id DESC LIMIT 40", (chat,)).fetchall()
+    corte = (con.execute("SELECT hasta_id FROM asesor_resumen WHERE chat_id=?", (chat,)).fetchone() or [0])[0] or 0
+    msgs = [{"id": r["id"], "rol": r["rol"], "texto": r["texto"], "creado": r["creado"], "antiguo": r["id"] <= corte} for r in reversed(rows)]
+    props = [dict(r) for r in con.execute("SELECT id, que, por_que, quien, impacto, como_medir, revisar, estado FROM decision "
+                                          "WHERE origen='asesor' AND estado='propuesta' ORDER BY id DESC LIMIT 5")]
+    t = con.execute("SELECT id FROM asesor_trabajo WHERE usuario=? AND estado='pensando' AND creado > ? ORDER BY creado DESC LIMIT 1",
+                    (u, (datetime.now() - timedelta(minutes=10)).isoformat(timespec="seconds"))).fetchone()
+    from . import asesor as AS
+    return {"mensajes": msgs, "propuestas": props, "trabajo": t["id"] if t else None, "puede_aprobar": "javi" not in u.lower(),
+            "sugerencias": SUGERENCIAS.get(seccion or None, SUGERENCIAS[None]), "gasto": AS.resumen_uso(con),
+            "nombre": AS.nombre(u), "motivos": AS.MOTIVOS}
+
+
+def _trabajar(tid, texto, usuario, chat, modo, adjuntos):
+    """Corre la pregunta en segundo plano, con su propia conexión, y deja los pasos y la respuesta en asesor_trabajo."""
+    from . import asesor as AS
+    con = connect(DB_PATH)
+    pasos = []
+
+    def avisar(p):
+        pasos.append(p)
+        con.execute("UPDATE asesor_trabajo SET pasos=? WHERE id=?", (json.dumps(pasos, ensure_ascii=False), tid))
+        con.commit()
+    try:
+        r = AS.preguntar(con, texto, chat_id=chat, usuario=usuario, modo=modo, tipo="panel", adjuntos=adjuntos or None,
+                         avisar=avisar, formato="panel")
+        res = {"texto": r["texto"], "aviso": r["aviso"], "usd": round(r["usd"], 3), "modelo": r["modelo"],
+               "propuestas": [_propuesta_json(con, i) for i in r["propuestas"]]}
+        estado = "listo"
+    except AS.ErrorAsesor as e:
+        res, estado = {"error": str(e)}, "error"
+    except Exception:
+        log.exception("asesor en el chat del panel")
+        res, estado = {"error": "Algo falló al responder. Inténtalo de nuevo en un rato."}, "error"
+    con.execute("UPDATE asesor_trabajo SET estado=?, respuesta=?, terminado=? WHERE id=?",
+                (estado, json.dumps(res, ensure_ascii=False), datetime.now().isoformat(timespec="seconds"), tid))
+    con.commit()
+    con.close()
+
+
+@app.post("/api/asesor/preguntar")
+async def api_asesor_preguntar(request: Request):
+    import threading
+    u = _api_csrf(request)
+    b = await request.json()
+    texto = str(b.get("texto") or "").strip()[:6000]
+    adj = []
+    for a in (b.get("adjuntos") or [])[:3]:
+        tipo, datos = str(a.get("tipo", "")), str(a.get("datos", ""))
+        if tipo not in ("image/jpeg", "image/png", "image/webp", "application/pdf") or len(datos) > 11_000_000:
+            raise HTTPException(400, "Solo fotos (JPG, PNG, WEBP) o PDF de hasta 8 MB.")
+        adj.append({"type": "document" if tipo == "application/pdf" else "image", "source": {"type": "base64", "media_type": tipo, "data": datos}})
+    if not texto and not adj:
+        raise HTTPException(400, "Escribe una pregunta.")
+    if adj and not texto:
+        texto = "Te mando esto. Dime qué ves y qué significa para Lazzy, con números si aplica."
+    pagina = b.get("pagina") or {}
+    if pagina.get("titulo"):
+        ctx = f"[Estoy mirando la página «{str(pagina.get('titulo'))[:80]}» del panel"
+        if pagina.get("texto"):
+            ctx += ". Lo que se ve en pantalla (resumen):\n" + str(pagina["texto"])[:3500]
+        texto = ctx + "]\n\n" + texto
+    tid = secrets.token_hex(8)
+    chat = _chat_de(u)
+    db().execute("INSERT INTO asesor_trabajo(id,usuario,chat_id,estado,pasos,creado) VALUES (?,?,?,?,?,?)",
+                 (tid, u, chat, "pensando", "[]", datetime.now().isoformat(timespec="seconds")))
+    db().commit()
+    threading.Thread(target=_trabajar, args=(tid, texto, u, chat, "fondo" if b.get("fondo") else "normal", adj), daemon=True).start()
+    return {"trabajo": tid}
+
+
+@app.get("/api/asesor/trabajo/{tid}")
+def api_asesor_trabajo(request: Request, tid: str):
+    u = user(request)
+    r = db().execute("SELECT * FROM asesor_trabajo WHERE id=? AND usuario=?", (tid, u)).fetchone()
+    if not r:
+        raise HTTPException(404, "No existe")
+    return {"estado": r["estado"], "pasos": json.loads(r["pasos"] or "[]"), "respuesta": json.loads(r["respuesta"]) if r["respuesta"] else None}
+
+
+@app.post("/api/asesor/propuesta")
+async def api_asesor_propuesta(request: Request):
+    from . import asesor as AS
+    u = _api_csrf(request)
+    if "javi" in u.lower():
+        raise HTTPException(403, "Las propuestas las aprueba Guille.")
+    b = await request.json()
+    con, i = db(), int(b["id"])
+    if b.get("accion") == "aprobar":
+        nota = AS.resolver(con, i, "a", u)
+        AS.tareas_de(con, i)
+    else:
+        nota = AS.resolver(con, i, "d", u)
+        if b.get("motivo") in AS.MOTIVOS:
+            nota = AS.motivo(con, i, b["motivo"], u) or nota
+    return {"nota": nota, "propuesta": _propuesta_json(con, i)}
+
+
+@app.post("/api/asesor/nueva")
+async def api_asesor_nueva(request: Request):
+    from . import asesor as AS
+    u = _api_csrf(request)
+    AS.olvidar(db(), _chat_de(u))
+    return {"ok": True}

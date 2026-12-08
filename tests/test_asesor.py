@@ -206,23 +206,41 @@ def test_bot_asesor(monkeypatch):
     assert "otra" in M.leer(con, "rechazos.md")
 
 
-def test_pagina_asesor(tmp_path, monkeypatch):
+def test_pagina_y_chat_del_asesor(tmp_path, monkeypatch):
+    import time
     from test_web import client, login
     c, con = client(tmp_path)
     csrf = login(c)
     r = c.get("/asesor")
-    assert r.status_code == 200 and "Pregúntale" in r.text and "estrategia.md" in r.text
+    assert r.status_code == 200 and 'id="asesor-en-pagina"' in r.text and "estrategia.md" in r.text
+    assert 'name="csrf"' in c.get("/").text and "asesor.js" in c.get("/").text          # el chat está en todas las páginas
+    d = c.get("/api/asesor?seccion=Productos").json()
+    assert d["mensajes"] == [] and "precio" in d["sugerencias"][0] and d["puede_aprobar"]
 
-    def falso(con, q, chat_id=0, **k):
+    def falso(con, q, chat_id=0, avisar=None, formato="telegram", **k):
+        assert formato == "panel" and "Estoy mirando la página «Productos › Márgenes»" in q
+        avisar("Revisando márgenes por producto")
         AS.guardar_msg(con, chat_id, "user", q)
-        AS.guardar_msg(con, chat_id, "assistant", "El latte deja 58%. " + "x" * 5000)
-        return {"texto": "El latte deja 58%.", "usd": 0.02, "modelo": "claude-opus-5-5", "aviso": None, "propuestas": []}
+        i = AS.proponer(con, {"que": "Subir latte", "por_que": "x", "quien": "Guille", "impacto_mensual": 9, "como_medir": "y", "revisar": "2027-01-01"})["id"]
+        AS.guardar_msg(con, chat_id, "assistant", "El latte deja **58%**.")
+        return {"texto": "El latte deja **58%**.", "usd": 0.02, "modelo": "claude-opus-5-5", "aviso": None, "propuestas": [i]}
     monkeypatch.setattr(AS, "preguntar", falso)
-    c.post("/asesor", data={"csrf": csrf, "accion": "preguntar", "pregunta": "¿margen del latte?"})
-    t = c.get("/asesor").text
-    assert "El latte deja 58%." in t and "Tú: ¿margen del latte?" in t
-    c.post("/asesor", data={"csrf": csrf, "accion": "nueva"})
-    assert "El latte deja 58%." not in c.get("/asesor").text
+    assert c.post("/api/asesor/preguntar", json={"texto": "¿margen?"}).status_code == 403            # sin csrf
+    t = c.post("/api/asesor/preguntar", headers={"X-CSRF": csrf},
+               json={"texto": "¿margen del latte?", "pagina": {"titulo": "Productos › Márgenes", "texto": "Latte 58%"}}).json()["trabajo"]
+    for _ in range(50):
+        j = c.get(f"/api/asesor/trabajo/{t}").json()
+        if j["estado"] != "pensando":
+            break
+        time.sleep(0.05)
+    assert j["estado"] == "listo" and j["pasos"] == ["Revisando márgenes por producto"] and j["respuesta"]["propuestas"][0]["que"] == "Subir latte"
+    d = c.get("/api/asesor").json()
+    assert d["mensajes"][-1]["texto"] == "El latte deja **58%**." and d["propuestas"][0]["que"] == "Subir latte"
+    pid = d["propuestas"][0]["id"]
+    r = c.post("/api/asesor/propuesta", headers={"X-CSRF": csrf}, json={"id": pid, "accion": "descartar", "motivo": "n"}).json()
+    assert "No la vuelvo a proponer" in r["nota"] and r["propuesta"]["estado"] == "descartada"
+    c.post("/api/asesor/nueva", headers={"X-CSRF": csrf}, json={})
+    assert all(m["antiguo"] for m in c.get("/api/asesor").json()["mensajes"])
     c.post("/asesor", data={"csrf": csrf, "accion": "memoria", "ruta": "competencia.md", "contenido": "Robusta: latte $3.800"})
     assert M.leer(con, "competencia.md") == "Robusta: latte $3.800"
     c.post("/asesor", data={"csrf": csrf, "accion": "ajustes", "tope": "30"})
