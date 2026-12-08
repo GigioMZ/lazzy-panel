@@ -307,10 +307,11 @@ def estado(con):
 # ---------------------------------------------------------------- de la API a las tablas del panel
 
 def _bruto_item(r):
-    return (r["cantidad"] or 0) * (r["precio"] or 0)
+    """En la API, «price» del ítem es el total de la línea (cantidad × precio unitario), con IVA."""
+    return r["precio"] or 0
 
 
-def derivar(con, desde, hasta, hora_por="cierre", alias=None):
+def derivar(con, desde, hasta, hora_por="apertura", alias=None):
     """Arma, desde las ventas de la API, lo mismo que traían los Excel: venta por hora (a precio de lista, más una fila de
     descuentos en la hora -1 para que el día sume lo cobrado), venta por producto, por medio de pago y por origen."""
     if alias is None:
@@ -323,7 +324,7 @@ def derivar(con, desde, hasta, hora_por="cierre", alias=None):
     hora, prod, medio, origen, cobrado, lista = {}, {}, {}, {}, {}, {}
     for v in ventas:
         f = v["fecha"]
-        h = v["hora"] if hora_por == "cierre" else _local(json.loads(v["json"])["attributes"].get("createdAt")).hour
+        h = v["hora"] if hora_por == "cierre" else _local(json.loads(v["json"])["attributes"].get("createdAt")).hour   # FUDO agrupa por apertura
         items = con.execute("SELECT * FROM fudo_item WHERE venta_id=? AND cancelado=0", (v["id"],)).fetchall()
         b = sum(_bruto_item(r) for r in items)
         k = (f, h)
@@ -332,7 +333,7 @@ def derivar(con, desde, hasta, hora_por="cierre", alias=None):
         lista[f] = lista.get(f, 0) + b
         cobrado[f] = cobrado.get(f, 0) + (v["total"] or 0)
         for r in items:
-            if not r["producto"]:
+            if not r["producto"] or r["padre_id"] is not None:   # como el Excel: adicionales y partes de combos no son producto vendido
                 continue
             nombre = alias.get(r["producto"], r["producto"])
             kk = (f, r["categoria"] or "", nombre)
