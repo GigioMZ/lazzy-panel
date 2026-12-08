@@ -172,6 +172,13 @@ def recalcular(con, rut, clave, avisar=False):
             con.execute("UPDATE insumo SET precio_formato=?, actualizado=? WHERE id=?", (costo, ult["fecha_doc"], int(v["destino"])))
     if v["tipo"] == "producto":
         _promediar(con, v["destino"])
+        mx = con.execute("SELECT productos FROM vinculo_mixto WHERE rut=? AND clave=?", (rut, clave)).fetchone()
+        for p in (mx["productos"].split("|") if mx else []):     # línea que junta productos: mismo costo por unidad
+            if p and p != v["destino"]:
+                con.execute("INSERT OR REPLACE INTO producto_costo_hist VALUES (?,?,?,?)", (p, ult["fecha_doc"], costo, "factura"))
+                act = con.execute("SELECT actualizado FROM producto_costo WHERE producto=?", (p,)).fetchone()
+                if not act or (act["actualizado"] or "") <= ult["fecha_doc"]:
+                    con.execute("INSERT OR REPLACE INTO producto_costo VALUES (?,?,?,?)", (p, costo, "factura", ult["fecha_doc"]))
     con.commit()
     if avisar and cambios:
         for c in cambios:

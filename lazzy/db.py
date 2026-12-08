@@ -377,7 +377,22 @@ def _m26(con):
         pass
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23, _m24, _m25, _m26]
+def _m27(con):
+    """Facturas que juntan productos («barras veganas» = vegansitos + barras): la línea queda marcada como mixta y en cada
+    factura Javi dice cuántos llegaron de cada uno. Líneas que no van al stock: no se vuelve a preguntar."""
+    con.executescript("""
+    CREATE TABLE IF NOT EXISTS vinculo_mixto(rut TEXT NOT NULL, clave TEXT NOT NULL, productos TEXT NOT NULL, PRIMARY KEY(rut, clave));
+    CREATE TABLE IF NOT EXISTS factura_reparto(tipo_doc INTEGER NOT NULL, rut TEXT NOT NULL, folio INTEGER NOT NULL, clave TEXT NOT NULL,
+        producto TEXT NOT NULL, cantidad REAL NOT NULL, creado TEXT, PRIMARY KEY(tipo_doc, rut, folio, clave, producto));
+    CREATE TABLE IF NOT EXISTS linea_sin_stock(rut TEXT NOT NULL, clave TEXT NOT NULL, PRIMARY KEY(rut, clave));
+    """)
+    for patron, prods in (("%BARRAS VEGANAS%", ["Vegansito", "Barra Chocolate Frambuesa"]),
+                          ("%TARTAS VEG%", ["Tarta Chocoberries", "Tarta Frambuesa"])):
+        for v in con.execute("SELECT rut, clave FROM vinculo WHERE tipo='producto' AND UPPER(clave) LIKE ?", (patron,)).fetchall():
+            con.execute("INSERT OR IGNORE INTO vinculo_mixto VALUES (?,?,?)", (v["rut"], v["clave"], "|".join(prods)))
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23, _m24, _m25, _m26, _m27]
 
 
 def migrar(con):

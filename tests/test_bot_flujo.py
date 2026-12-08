@@ -96,16 +96,13 @@ def test_conversacion_completa(b, monkeypatch):
     tocar(f"ed:{cid}")
     tocar(f"ln:{cid}:0")
     assert "Corregido: 24 × Brownies Nuez a $1.250" in enviar("precio 1250")
-    # primero sin vínculos: avisa que no se suman solos
-    assert "no están vinculados al stock" in tocar(f"ok:{cid}")
-    assert enviar("/deshacer").startswith("Listo, borré")
-    PV.vincular(con, "77323879-0", "brownies nuez", "producto", "Brownies", 1)
-    PV.vincular(con, "77323879-0", "cheesecake berries individual", "producto", "Cheesecake berries", 1)
-    resp.append(dict(FACT))
-    enviar(archivo=b"%PDF")
-    cid = tg.msgs[-1][1][0][0]["callback_data"].split(":")[1]
+    # líneas que no conoce: pregunta qué producto es (y lo recuerda)
     t = tocar(f"ok:{cid}")
+    assert "qué llegó en 2 líneas" in tg.msgs[-2][0] and "no la conozco" in t and tg.msgs[-1][1][0][0]["text"] == "Brownies"
+    tocar("rp:p:0")
+    t = tocar("rp:p:0")
     assert "+24 Brownies: ahora deberían quedar 34" in t and "+12 Cheesecake berries: ahora deberían quedar 18" in t
+    assert con.execute("SELECT destino FROM vinculo WHERE clave='brownies nuez'").fetchone()[0] == "Brownies"
     # 3. ajustar lo que no calza, merma y llegadas sin factura
     assert "quedan 30. Esperaba 34: faltan 4" in enviar("quedan 30 brownies")
     enviar("/deshacer")         # el ajuste del mismo día que el Excel no debe borrar el conteo del Excel

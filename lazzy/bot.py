@@ -49,9 +49,11 @@ AYUDA = """Hola, soy el bot de Lazzy. Me puedes mandar:
 • El F29 en PDF: lo guardo y lo comparo con lo que estimó el panel.
 • Stock:
   - Llegadas sin factura (sándwiches): "llegaron 10 ciabatta jamón queso y 6 salame".
-  - Conteo (lunes antes de abrir): "quedan 12 brownies, 5 tiramisú y 8 carrot cake". Ahí se mide la merma real. /conteo te da la lista.
+  - El stock se mantiene en FUDO (sumar lo que llega, descontar lo que se bota). Cada mañana tomo el stock de FUDO y te aviso si algo no calza.
+  - Si una factura junta productos o trae algo nuevo, te pregunto qué llegó antes de sumarlo.
+  - Si cuentas algo y no calza: "quedan 12 brownies" (y déjalo igual en FUDO).
   - Merma: "se botaron 2 tiramisú por vencidos" o "merma 1 cheesecake berries".
-  - Con cada factura de un producto vinculado te digo cuánto debería quedar.
+  - Con cada factura te digo cuánto debería quedar de cada producto.
 • Vitrina: "saqué 8 cheesecake berries, 4 brownies". Lo congelado no vence; desde que sale a vitrina cuento sus días
   y el último día te aviso lo que quedaría, con una idea para venderlo. Si quedan menos: "en vitrina quedan 2 cheesecake berries".
 • Pedidos: /pedido arma lo que hay que pedir a cada proveedor según lo que se vende, listo para copiar. "/pedido cake" para uno.
@@ -69,7 +71,6 @@ Comandos:
 /mes: cómo va el mes y a cuánto va a cerrar
 /stock: qué debería haber hoy, y lo que está bajo el mínimo
 /venta: cuánto llevamos hoy contra un día normal a esta hora, por turno y lo más vendido
-/conteo: la lista para contar el stock (lunes antes de abrir)
 /vitrina: qué hay en vitrina y cuándo vence
 /pedido: qué pedir a cada proveedor
 /deshacer: borra lo último que guardé (una factura con sus costos, un gasto, un movimiento de stock o de vitrina)
@@ -179,6 +180,9 @@ class Bot:
                 self.pendiente_edicion(chat, borrar=True)
             elif pend and texto:
                 return self.corregir(chat, texto, pend)
+            rp = self._reparto(chat)
+            if rp and rp.get("texto") and texto and not texto.startswith("/") and not m.get("photo") and not m.get("document"):
+                return self.reparto_texto(chat, texto, rp)
             if texto in ("/start", "/ayuda", "/help"):
                 return self.tg.enviar(chat, AYUDA)
             if texto in ("/resumen", "/semana"):
@@ -194,8 +198,6 @@ class Bot:
             if texto in ("/venta", "/ventas") or VENTA_HOY.search(texto):
                 from . import en_curso as EC
                 return self.tg.enviar(chat, EC.texto_venta(self.con, datetime.now(ZONA).replace(tzinfo=None)))
-            if texto == "/conteo":
-                return self.tg.enviar(chat, texto_conteo(self.con))
             if texto == "/vitrina":
                 return self.tg.enviar(chat, texto_vitrina(self.con))
             low = texto.lower().strip("¿?¡! ")
@@ -328,6 +330,7 @@ class Bot:
         if st["tipo"] == "merma" and st["motivo"]:
             titulo += f" ({st['motivo']})"
         txt = titulo + ":\n" + "\n".join(lineas)
+        txt += "\n\nDéjalo igual en FUDO: cada mañana el panel parte de lo que dice FUDO."
         if st["faltan"]:
             txt += "\nNo reconocí: " + ", ".join(st["faltan"])
         self.con.execute("INSERT INTO captura(chat_id,usuario,creado,estado,tipo,datos,resultado) VALUES (?,?,?,?,?,?,?)",
@@ -402,6 +405,8 @@ class Bot:
         if not self.chat_autorizado(chat):
             return
         partes = q.get("data", "").split(":")
+        if partes[0] == "rp":                       # qué llegó en una línea dudosa de factura
+            return self.reparto_boton(chat, msg, q["message"].get("text", ""), partes)
         if partes[0] == "th":                       # tarea del asesor marcada como hecha
             return self.tg.editar(chat, msg, q["message"].get("text", "") + "\n\n" + tarea_hecha(self.con, int(partes[1])))
         cid = int(partes[1])
@@ -445,6 +450,12 @@ class Bot:
             self.con.commit()
             txt = C.resumen_propuesta(d) + f"\n\n✅ {r['texto']}"
             if C.es_factura(d):
+                dudas = ST.dudas_factura(self.con, C.tipo_doc(d), d["rut"], d["folio"], d.get("categoria"))
+                if dudas:
+                    self._reparto(chat, {"doc": [C.tipo_doc(d), d["rut"], d["folio"]], "dudas": dudas, "i": 0})
+                    self.tg.editar(chat, msg, txt + f"\n\n📦 Antes de sumarlo al stock necesito que me digas qué llegó en {len(dudas)} "
+                                   f"línea{'s' if len(dudas) > 1 else ''}:")
+                    return self.preguntar_duda(chat)
                 st = ST.de_factura(self.con, d["rut"], d["folio"], F.load_cfg(self.con), datetime.now(ZONA).date())
                 if st:
                     txt += "\n\n📦 Stock:\n" + "\n".join(f"• +{q:g} {p}: ahora deberían quedar {e:g}" for p, q, e in st)
@@ -452,6 +463,86 @@ class Bot:
                 elif d.get("lineas") and ST.productos(self.con):
                     txt += "\n\n📦 Estos productos no están vinculados al stock: vincúlalos una vez en el panel (página Stock o ficha del proveedor) y desde la próxima factura se suman solos."
             return self.tg.editar(chat, msg, txt)
+
+    # ---------- facturas que juntan productos o traen algo nuevo ----------
+    def _reparto(self, chat, valor=False):
+        clave = f"reparto_{chat}"
+        if valor is False:
+            r = self.con.execute("SELECT valor FROM parametro WHERE clave=?", (clave,)).fetchone()
+            return json.loads(r["valor"]) if r else None
+        if valor is None:
+            self.con.execute("DELETE FROM parametro WHERE clave=?", (clave,))
+        else:
+            self.con.execute("INSERT OR REPLACE INTO parametro VALUES (?,?)", (clave, json.dumps(valor, ensure_ascii=False)))
+        self.con.commit()
+
+    def preguntar_duda(self, chat):
+        rp = self._reparto(chat)
+        if not rp:
+            return
+        if rp["i"] >= len(rp["dudas"]):
+            self._reparto(chat, None)
+            td, rut, folio = rp["doc"]
+            st = ST.de_factura(self.con, rut, folio, F.load_cfg(self.con), datetime.now(ZONA).date())
+            txt = ("📦 Listo. Stock:\n" + "\n".join(f"• +{q:g} {p}: ahora deberían quedar {e:g}" for p, q, e in st)) if st else \
+                "📦 Listo, nada de esa factura va al stock."
+            return self.tg.enviar(chat, txt + "\nRecuerda sumarlo también en FUDO.")
+        x = rp["dudas"][rp["i"]]
+        cant = f"{x['cantidad']:g}" if x.get("cantidad") else "?"
+        if x["tipo"] == "mixta":
+            rp["texto"] = True
+            self._reparto(chat, rp)
+            ej = ", ".join(f"N {o.lower()}" for o in x["opciones"])
+            return self.tg.enviar(chat, f"«{x['texto']}» × {cant}: esta línea junta productos. ¿Cuántos llegaron de cada uno?\n"
+                                        f"Escríbeme, por ejemplo: «{ej}».", [[{"text": "No va al stock", "callback_data": "rp:n"}]])
+        rp["texto"] = False
+        self._reparto(chat, rp)
+        bot = [[{"text": o, "callback_data": f"rp:p:{k}"}] for k, o in enumerate(x["opciones"])]
+        bot.append([{"text": "Son varios productos / otro", "callback_data": "rp:v"}])
+        bot.append([{"text": "No va al stock", "callback_data": "rp:n"}])
+        return self.tg.enviar(chat, f"«{x['texto']}» × {cant}: no la conozco. ¿Qué producto es?\n(Lo que elijas queda guardado "
+                                    "para las próximas facturas.)", bot)
+
+    def reparto_boton(self, chat, msg, texto_msg, partes):
+        rp = self._reparto(chat)
+        if not rp or rp["i"] >= len(rp["dudas"]):
+            return self.tg.editar(chat, msg, texto_msg + "\n\n(ya respondido)")
+        x = rp["dudas"][rp["i"]]
+        td, rut, folio = rp["doc"]
+        if partes[1] == "n":
+            ST.sin_stock(self.con, rut, x["clave"])
+            self.tg.editar(chat, msg, texto_msg + "\n\n→ No va al stock (no vuelvo a preguntar por esta línea).")
+        elif partes[1] == "v":
+            rp["texto"] = True
+            self._reparto(chat, rp)
+            return self.tg.editar(chat, msg, texto_msg + f"\n\n→ Escríbeme qué llegó y cuántos, por ejemplo «24 vegansito, 12 barra chocolate "
+                                                         f"frambuesa». Si es uno solo, igual con su cantidad en unidades: «24 cheesecake berries».")
+        else:
+            p = x["opciones"][int(partes[2])]
+            unidades = x.get("cantidad") or 1
+            ST.resolver_linea(self.con, td, rut, folio, x["clave"], x.get("cantidad"), [(p, unidades)])
+            self.tg.editar(chat, msg, texto_msg + f"\n\n→ {p}: sumé {unidades:g}. Si venían en cajas (por ejemplo 2 cajas de 12), "
+                                                  f"escribe «quedan N {p.lower()}» o corrígelo en el panel.")
+        rp["i"] += 1
+        self._reparto(chat, rp)
+        return self.preguntar_duda(chat)
+
+    def reparto_texto(self, chat, texto, rp):
+        x = rp["dudas"][rp["i"]]
+        td, rut, folio = rp["doc"]
+        r = ST._items(self.con, texto)
+        if r["faltan"] or not r["items"]:
+            return self.tg.enviar(chat, "No reconocí " + (", ".join(f"«{f}»" for f in r["faltan"]) or "los productos")
+                                  + ". Escríbelos como están en FUDO, con su cantidad: «24 vegansito, 12 barra chocolate frambuesa».")
+        total = sum(q for _, q in r["items"])
+        ST.resolver_linea(self.con, td, rut, folio, x["clave"], x.get("cantidad"), r["items"])
+        aviso = f" (la factura decía {x['cantidad']:g}; dejé lo que me dijiste)" if x.get("cantidad") and abs(total - x["cantidad"]) >= 0.5 \
+            and len(r["items"]) > 1 else ""
+        self.tg.enviar(chat, "→ Anotado: " + ", ".join(f"{q:g} {p}" for p, q in r["items"]) + aviso + ".")
+        rp["i"] += 1
+        rp["texto"] = False
+        self._reparto(chat, rp)
+        return self.preguntar_duda(chat)
 
     def pendiente_edicion(self, chat, borrar=False):
         r = self.con.execute("SELECT valor FROM parametro WHERE clave=?", (f"edit_{chat}",)).fetchone()
@@ -527,17 +618,6 @@ def texto_stock(con):
 
 
 DIAS_C = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
-
-
-def texto_conteo(con):
-    """/conteo: la lista para contar, con lo que el panel cree que hay (para que se note si algo no calza)."""
-    filas = [x for x in ST.estado(con, F.load_cfg(con)) if x["activo"]]
-    if not filas:
-        return "Todavía no hay productos con stock."
-    return ("📦 Conteo de stock (vitrina + congelador). Cuenta cada uno y respóndeme en UN mensaje, por ejemplo:\n"
-            "«quedan 9 barra chocolate frambuesa, 6 brownies, 0 ny roll»\n\nLo que el panel cree que hay:\n"
-            + "\n".join(f"• {x['producto']}: {max(x['esperado'], 0):g}" for x in filas)
-            + "\n\nLo que no calce queda como merma (o sobrante) en el panel.")
 
 
 def texto_vitrina(con):

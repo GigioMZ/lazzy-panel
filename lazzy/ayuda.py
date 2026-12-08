@@ -18,7 +18,6 @@ def rutina(con, hoy=None):
     pago = IVA.fecha_pago(ant)
     st = con.execute("SELECT MAX(fecha) FROM stock_conteo WHERE origen='archivo'").fetchone()[0]
     vt = con.execute("SELECT MAX(fecha) FROM vitrina").fetchone()[0]
-    ct = con.execute("SELECT MAX(fecha) FROM (SELECT fecha FROM stock_conteo GROUP BY fecha HAVING COUNT(*) >= 5)").fetchone()[0]
     from .vitrina import ACTIVA
     from . import fudo_api as FA
     api = bool(FA._param(con, "fudo_oficial"))
@@ -39,10 +38,9 @@ def rutina(con, hoy=None):
         {"excel": True, "quien": "guille", "frec": "semanal", "corto": "Subir el stock de FUDO", "cuando": "Lunes y último día del mes", "que": "Exportar el stock de FUDO y subir el ZIP tal cual, "
          "junto con los reportes de ventas y productos, y también el último día del mes.", "ok": bool(st and (hoy - date.fromisoformat(st)).days <= 8),
          "estado": f"último stock: {st}" if st else "todavía no hay stock cargado", "url": "/stock"},
-        {"api": True, "quien": "javi", "frec": "semanal", "corto": "Contar el stock (vitrina y congelador)", "cuando": "Lunes, antes de abrir",
-         "que": "Contar lo que hay de cada producto y mandárselo al bot en un mensaje: «quedan 9 barras choco frambuesa, 6 brownies…» "
-                "(/conteo da la lista). Es lo único que mide la merma real; 10 minutos.",
-         "ok": bool(ct and (hoy - date.fromisoformat(ct)).days <= 7), "estado": f"último conteo: {ct}" if ct else "nunca", "url": "/stock"},
+        {"api": True, "quien": "javi", "corto": "Mantener el stock en FUDO", "cuando": "Cada vez que llega o se bota algo",
+         "que": "Sumar en FUDO lo que llega (además de mandar la factura al bot) y descontar lo que se bota (además de anotarlo en el bot). "
+                "Cada mañana el panel toma el stock de FUDO y avisa si algo no calza.", "ok": None, "url": "/stock"},
         {"quien": "todos", "corto": "Leer el resumen de la semana", "cuando": "Lunes", "que": "Leer el resumen del bot y mirar Inicio y Productos → Historial de cambios (5 minutos).", "ok": None, "url": "/"},
         {"quien": "guille", "frec": "mensual", "corto": f"Subir compras del SII de {I.mes_largo(ant)}", "cuando": "Primeros días del mes", "que": f"Descargar del SII el registro de compras de {I.mes_largo(ant)} y subirlo.",
          "ok": bool(sii), "estado": "listo" if sii else "falta", "url": "/cargar"},

@@ -266,6 +266,8 @@ def ciclo(con, ahora=None, cl=None):
         if not ult_p or (ahora.replace(tzinfo=None) - datetime.fromisoformat(ult_p)).total_seconds() > 3600:
             res["productos"] = sincronizar_productos(con, cl, hoy)
             _marcar(con, "fudo_productos", ahora.replace(tzinfo=None).isoformat(timespec="seconds"))
+        if oficial:
+            res["stock"] = stock_diario(con, ahora.replace(tzinfo=None), cl)
         hist = _param(con, "fudo_historico_hasta")          # la carga histórica avanza hacia atrás, un mes por vuelta
         inicio = con.execute("SELECT MIN(fecha) FROM venta_hora").fetchone()[0] or (hoy - timedelta(days=365)).isoformat()
         tope = date.fromisoformat(hist) if hist else hoy - timedelta(days=3)
@@ -438,9 +440,45 @@ def activa(con, ahora=None):
     return (ahora - datetime.fromisoformat(u)).total_seconds() < 3 * 3600
 
 
+def stock_diario(con, ahora, cl=None):
+    """Cada mañana, antes de abrir (5:00 a 9:00), el stock de FUDO pasa a ser el punto de partida del panel (Javi lo
+    mantiene en FUDO: suma lo que llega y descuenta lo que se bota). Antes de guardarlo se compara con lo que calculó
+    el panel (facturas + llegadas − ventas − merma anotada): si no calza, se avisa qué producto y cuánto."""
+    from . import finance as F
+    from . import seguimiento as S
+    from . import stock as ST
+    hoy = ahora.date()
+    if not 5 <= ahora.hour < 9:
+        return None
+    if con.execute("SELECT 1 FROM stock_conteo WHERE fecha=? AND origen='archivo' LIMIT 1", (hoy.isoformat(),)).fetchone():
+        return None
+    if cl:
+        sincronizar_productos(con, cl, hoy)
+    try:
+        from .alias import mapa
+        alias = mapa(con)
+    except Exception:
+        alias = {}
+    filas = [{"producto": alias.get(r["nombre"], r["nombre"]), "cantidad": r["stock"], "minimo": r["stock_min"]} for r in con.execute(
+        "SELECT nombre, stock, stock_min FROM fudo_producto WHERE control_stock=1 AND activo=1 AND stock IS NOT NULL")]
+    if not filas:
+        return None
+    corte = (hoy - timedelta(days=1)).isoformat()
+    difs = [] if ST._faltan_dias(ST.ventas_hasta(con), corte) else ST.vista_previa(con, F.load_cfg(con), filas)
+    r = ST.guardar(con, filas, fecha=hoy.isoformat(), corte=corte)
+    if difs:
+        lineas = [f"• {p}: el panel calculó {max(e, 0):g}, FUDO tiene {c:g} ({'faltan' if c < e else 'sobran'} {abs(c - max(e, 0)):g})"
+                  for p, e, c in difs]
+        S.notificar(con, "📦 Stock: lo de FUDO de esta mañana no calza con lo que calculó el panel:\n" + "\n".join(lineas[:12])
+                    + "\n\nSi faltan: ¿merma sin anotar en el bot (o se descontó en FUDO de más)? Si sobran: ¿llegó algo cuya factura no "
+                      "mandaron al bot, o se sumó de más en FUDO? Desde hoy el panel parte de lo que dice FUDO.")
+        con.commit()
+    r["diferencias"] = difs
+    return r
+
+
 def stock_fudo(con):
-    """Lo que FUDO dice que hay (solo productos con control de stock). Es una referencia, no un conteo: FUDO lo calcula
-    con lo que se le carga, igual que el panel; la merma real sale de contar."""
+    """Lo que FUDO dice que hay ahora (productos con control de stock), para comparar durante el día con el panel."""
     return {r["nombre"]: r["stock"] for r in con.execute(
         "SELECT nombre, stock FROM fudo_producto WHERE control_stock=1 AND activo=1 AND stock IS NOT NULL")}
 

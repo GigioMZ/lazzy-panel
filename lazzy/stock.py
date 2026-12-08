@@ -67,11 +67,17 @@ def _movimientos(con, productos):
     ent, sal = {}, {}
     for r in con.execute("SELECT producto p, fecha f, cantidad q, creado c FROM stock_entrada"):
         ent.setdefault(r["p"], []).append((r["f"], r["q"], r["c"]))
+    # facturas: cuentan el día en que llegaron al bot (≈ el día en que llegó la mercadería), no la fecha impresa
+    llegada = lambda f, c: max(f, c[:10]) if c else f
     for r in con.execute("SELECT v.destino p, c.fecha_doc f, c.creado c, SUM(l.cantidad * v.divisor) q FROM vinculo v "
                          "JOIN factura_linea l ON l.rut=v.rut AND l.descripcion=v.clave "
                          "JOIN compra c ON c.tipo_doc=l.tipo_doc AND c.rut=l.rut AND c.folio=l.folio "
-                         "WHERE v.tipo='producto' AND l.tipo_doc<>61 GROUP BY 1, 2, 3"):
-        ent.setdefault(r["p"], []).append((r["f"], r["q"] or 0, r["c"]))
+                         "WHERE v.tipo='producto' AND l.tipo_doc<>61 AND NOT EXISTS "
+                         "(SELECT 1 FROM vinculo_mixto m WHERE m.rut=v.rut AND m.clave=v.clave) GROUP BY 1, 2, 3"):
+        ent.setdefault(r["p"], []).append((llegada(r["f"], r["c"]), r["q"] or 0, r["c"]))
+    for r in con.execute("SELECT r.producto p, c.fecha_doc f, c.creado c, SUM(r.cantidad) q FROM factura_reparto r "
+                         "JOIN compra c ON c.tipo_doc=r.tipo_doc AND c.rut=r.rut AND c.folio=r.folio GROUP BY 1, 2, 3"):
+        ent.setdefault(r["p"], []).append((llegada(r["f"], r["c"]), r["q"] or 0, r["c"]))
     nombres = [r[0] for r in con.execute("SELECT DISTINCT producto FROM venta_producto")]
     partes = {n: [x for x in F.componentes(n, nombres) if x] for n in nombres if "+" in n}
     for r in con.execute("SELECT producto p, fecha f, SUM(cantidad) q FROM venta_producto GROUP BY 1, 2"):
@@ -205,6 +211,9 @@ def merma_mes(con, periodo, cfg):
     if not con.execute("SELECT 1 FROM stock_conteo WHERE fecha LIKE ? LIMIT 1", (periodo + "%",)).fetchone():
         return 0
     grupo = {r["destino"]: r["rut"] for r in con.execute("SELECT destino, rut FROM vinculo WHERE tipo='producto'")}
+    for r in con.execute("SELECT rut, productos FROM vinculo_mixto"):
+        for p in r["productos"].split("|"):
+            grupo.setdefault(p, r["rut"])
     por_fecha = {}
     for a in ajustes(con, cfg):
         if a["valor"] is not None and not a["pendiente"]:
@@ -301,7 +310,10 @@ def de_factura(con, rut, folio, cfg, hoy=None):
     """Productos del stock que llegaron en una factura, con lo que debería quedar ahora."""
     llegados = {r["destino"]: r["q"] for r in con.execute(
         "SELECT v.destino, SUM(l.cantidad * v.divisor) q FROM factura_linea l JOIN vinculo v ON v.rut=l.rut AND v.clave=l.descripcion "
-        "WHERE l.rut=? AND l.folio=? AND v.tipo='producto' GROUP BY v.destino", (rut, folio))}
+        "WHERE l.rut=? AND l.folio=? AND v.tipo='producto' AND NOT EXISTS "
+        "(SELECT 1 FROM vinculo_mixto m WHERE m.rut=v.rut AND m.clave=v.clave) GROUP BY v.destino", (rut, folio))}
+    for r in con.execute("SELECT producto, SUM(cantidad) q FROM factura_reparto WHERE rut=? AND folio=? GROUP BY 1", (rut, folio)):
+        llegados[r["producto"]] = llegados.get(r["producto"], 0) + r["q"]
     est = {x["producto"]: x for x in estado(con, cfg, hoy)}
     return [(p, q, est[p]["esperado"]) for p, q in llegados.items() if p in est]
 
@@ -389,3 +401,71 @@ def vista_previa(con, cfg, filas):
         if e and abs(f["cantidad"] - e["esperado"]) >= 1:
             difs.append((f["producto"], e["esperado"], f["cantidad"]))
     return difs
+
+
+
+# ---------------------------------------------------------------- facturas dudosas: el bot le pregunta a Javi
+
+STOCK_CATEGORIAS = ("pasteleria", "sandwiches", "bebidas")      # facturas de estas categorías traen productos del stock
+
+
+def dudas_factura(con, tipo_doc, rut, folio, categoria=None):
+    """Líneas de una factura que el bot no puede sumar al stock con seguridad:
+    - «mixta»: la línea junta productos (barras veganas = vegansitos + barras): hay que decir cuántos de cada uno.
+    - «nueva»: línea sin vincular de un proveedor que trae productos del stock, o que se parece a un producto del stock."""
+    from .proveedores import sugerir
+    stock = set(productos(con))
+    del_prov = [r[0] for r in con.execute("SELECT DISTINCT destino FROM vinculo WHERE rut=? AND tipo='producto'", (rut,))]
+    out = []
+    for ln in con.execute("SELECT n, descripcion, COALESCE(texto, descripcion) texto, cantidad FROM factura_linea "
+                          "WHERE tipo_doc=? AND rut=? AND folio=? ORDER BY n", (tipo_doc, rut, folio)).fetchall():
+        k = ln["descripcion"]
+        mx = con.execute("SELECT productos FROM vinculo_mixto WHERE rut=? AND clave=?", (rut, k)).fetchone()
+        if mx:
+            if not con.execute("SELECT 1 FROM factura_reparto WHERE tipo_doc=? AND rut=? AND folio=? AND clave=?", (tipo_doc, rut, folio, k)).fetchone():
+                out.append({"tipo": "mixta", "clave": k, "texto": ln["texto"], "cantidad": ln["cantidad"], "opciones": mx["productos"].split("|")})
+            continue
+        if con.execute("SELECT 1 FROM vinculo WHERE rut=? AND clave=?", (rut, k)).fetchone() or \
+           con.execute("SELECT 1 FROM linea_sin_stock WHERE rut=? AND clave=?", (rut, k)).fetchone():
+            continue
+        sg = sugerir(con, k)
+        parecido = sg["destino"] if sg and sg["tipo"] == "producto" and sg["destino"] in stock else None
+        pal = set(F._norm(ln["texto"] or k).split()) | set(k.split())
+        if not parecido:       # todas las palabras de un producto del stock están en la línea
+            cand = [p for p in stock if set(F._norm(p).split()) <= pal]
+            parecido = max(cand, key=len) if cand else None
+        if not del_prov and not parecido and categoria not in STOCK_CATEGORIAS:
+            continue                       # proveedor de insumos (leche, vasos): no es del stock
+        opciones = ([parecido] if parecido else []) + [p for p in del_prov if p != parecido and p in stock]
+        opciones += [p for p in sorted(stock) if p not in opciones and pal & set(F._norm(p).split())]
+        out.append({"tipo": "nueva", "clave": k, "texto": ln["texto"], "cantidad": ln["cantidad"], "opciones": opciones[:6]})
+    return out
+
+
+def resolver_linea(con, tipo_doc, rut, folio, clave, cantidad_linea, items):
+    """Javi dijo qué llegó en una línea: [(producto, unidades)]. Un producto: queda vinculado para siempre (con cuántas
+    unidades trae cada una de la factura). Varios: la línea queda marcada como mixta y se guarda el reparto de esta factura."""
+    from .proveedores import vincular
+    items = [(p, q) for p, q in items if q > 0]
+    if not items:
+        return
+    total = sum(q for _, q in items)
+    divisor = total / cantidad_linea if cantidad_linea else 1
+    ahora = datetime.now().isoformat(timespec="seconds")
+    if len(items) == 1 and not con.execute("SELECT 1 FROM vinculo_mixto WHERE rut=? AND clave=?", (rut, clave)).fetchone():
+        vincular(con, rut, clave, "producto", items[0][0], divisor)
+        return
+    previo = con.execute("SELECT productos FROM vinculo_mixto WHERE rut=? AND clave=?", (rut, clave)).fetchone()
+    lista = [p for p in (previo["productos"].split("|") if previo else []) if p]
+    lista += [p for p, _ in items if p not in lista]
+    con.execute("INSERT OR REPLACE INTO vinculo_mixto VALUES (?,?,?)", (rut, clave, "|".join(lista)))
+    if not con.execute("SELECT 1 FROM vinculo WHERE rut=? AND clave=?", (rut, clave)).fetchone():
+        vincular(con, rut, clave, "producto", items[0][0], divisor)       # el costo por unidad sale de la línea
+    con.execute("DELETE FROM factura_reparto WHERE tipo_doc=? AND rut=? AND folio=? AND clave=?", (tipo_doc, rut, folio, clave))
+    con.executemany("INSERT INTO factura_reparto VALUES (?,?,?,?,?,?,?)", [(tipo_doc, rut, folio, clave, p, q, ahora) for p, q in items])
+    con.commit()
+
+
+def sin_stock(con, rut, clave):
+    con.execute("INSERT OR IGNORE INTO linea_sin_stock VALUES (?,?)", (rut, clave))
+    con.commit()
