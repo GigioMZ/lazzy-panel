@@ -73,7 +73,8 @@ def _movimientos(con, productos):
                          "JOIN factura_linea l ON l.rut=v.rut AND l.descripcion=v.clave "
                          "JOIN compra c ON c.tipo_doc=l.tipo_doc AND c.rut=l.rut AND c.folio=l.folio "
                          "WHERE v.tipo='producto' AND l.tipo_doc<>61 AND NOT EXISTS "
-                         "(SELECT 1 FROM vinculo_mixto m WHERE m.rut=v.rut AND m.clave=v.clave) GROUP BY 1, 2, 3"):
+                         "(SELECT 1 FROM factura_reparto r WHERE r.tipo_doc=l.tipo_doc AND r.rut=l.rut AND r.folio=l.folio AND r.clave=l.descripcion) "
+                         "GROUP BY 1, 2, 3"):   # una línea mixta sin reparto queda entera en su producto principal (se compensa por proveedor)
         ent.setdefault(r["p"], []).append((llegada(r["f"], r["c"]), r["q"] or 0, r["c"]))
     for r in con.execute("SELECT r.producto p, c.fecha_doc f, c.creado c, SUM(r.cantidad) q FROM factura_reparto r "
                          "JOIN compra c ON c.tipo_doc=r.tipo_doc AND c.rut=r.rut AND c.folio=r.folio GROUP BY 1, 2, 3"):
@@ -311,7 +312,8 @@ def de_factura(con, rut, folio, cfg, hoy=None):
     llegados = {r["destino"]: r["q"] for r in con.execute(
         "SELECT v.destino, SUM(l.cantidad * v.divisor) q FROM factura_linea l JOIN vinculo v ON v.rut=l.rut AND v.clave=l.descripcion "
         "WHERE l.rut=? AND l.folio=? AND v.tipo='producto' AND NOT EXISTS "
-        "(SELECT 1 FROM vinculo_mixto m WHERE m.rut=v.rut AND m.clave=v.clave) GROUP BY v.destino", (rut, folio))}
+        "(SELECT 1 FROM factura_reparto r WHERE r.tipo_doc=l.tipo_doc AND r.rut=l.rut AND r.folio=l.folio AND r.clave=l.descripcion) "
+        "GROUP BY v.destino", (rut, folio))}
     for r in con.execute("SELECT producto, SUM(cantidad) q FROM factura_reparto WHERE rut=? AND folio=? GROUP BY 1", (rut, folio)):
         llegados[r["producto"]] = llegados.get(r["producto"], 0) + r["q"]
     est = {x["producto"]: x for x in estado(con, cfg, hoy)}

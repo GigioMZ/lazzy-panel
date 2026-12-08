@@ -27,7 +27,7 @@ def test_linea_mixta_pregunta_y_reparte():
     d = ST.dudas_factura(con, 33, RUT, 10)
     assert d[0]["tipo"] == "mixta" and d[0]["opciones"] == ["Vegansito", "Barra Chocolate Frambuesa"]
     est = {x["producto"]: x["esperado"] for x in ST.estado(con, F.load_cfg(con), date(2026, 12, 8))}
-    assert est == {"Vegansito": 5, "Barra Chocolate Frambuesa": 3}             # sin reparto no suma nada
+    assert est == {"Vegansito": 41, "Barra Chocolate Frambuesa": 3}            # sin reparto queda en el principal
     ST.resolver_linea(con, 33, RUT, 10, "barras veganas", 36, [("Vegansito", 24), ("Barra Chocolate Frambuesa", 12)])
     est = {x["producto"]: x["esperado"] for x in ST.estado(con, F.load_cfg(con), date(2026, 12, 8))}
     assert est == {"Vegansito": 29, "Barra Chocolate Frambuesa": 15} and not ST.dudas_factura(con, 33, RUT, 10)
