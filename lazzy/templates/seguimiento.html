@@ -31,7 +31,7 @@
 <footer class="fila"><form method="post" class="fila nota-f"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="nota"><input type="hidden" name="ids" value="{{ids}}"><input type="hidden" name="volver" value="{{request.url.path}}?{{request.url.query}}">
 <input name="nota" value="{{e0.nota or ''}}" placeholder="Agregar una nota" maxlength="500" aria-label="Nota"><button class="btn sec mini">Guardar nota</button></form>
 <form method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="ocultar"><input type="hidden" name="ids" value="{{ids}}"><input type="hidden" name="volver" value="{{request.url.path}}?{{request.url.query}}"><button class="btn sec mini" onclick="return confirm('¿Sacar esto del seguimiento?')">No es relevante</button></form></footer>
-</article>{% if n_debiles and loop.last %}</details>{% endif %}{% else %}<p class="aviso">Todavía no hay nada que seguir{{' de este tipo' if tipo}}. Aparece solo al subir el reporte de productos de FUDO o al mandar facturas al bot, o anota una decisión arriba.</p>{% endfor %}
+</article>{% if n_debiles and loop.last %}</details>{% endif %}{% else %}<p class="aviso">Todavía no hay nada que seguir{{' de este tipo' if tipo}}. Aparece solo con las ventas de FUDO o al mandar facturas al bot, o anota una decisión arriba.</p>{% endfor %}
 {% endblock %}
 {% block js %}<script src="/static/chart.umd.js"></script><script>
 LZ.base();

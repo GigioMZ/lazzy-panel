@@ -13,7 +13,7 @@
 <div class="tabla"><table><tr><th class="l">Qué</th><th class="l">Cada cuánto</th><th class="l">Quién</th><th class="l">De dónde se saca</th><th class="l">Último cargado</th><th></th></tr>
 {% for a in archivos %}<tr><td class="l"><b>{{a.que}}</b></td><td class="l">{{a.cuando}}</td><td class="l">{{a.quien}}</td><td class="l w">{{a.donde}}</td><td class="l">{{a.ultimo}}</td>
 <td>{% if a.ok %}<span class="ck-ok">al día</span>{% elif a.ok is none %}<span class="nota">pendiente</span>{% else %}<span class="ck-no">falta</span>{% endif %}</td></tr>{% endfor %}</table></div>
-<p class="nota">Cada lunes el bot recuerda lo que falte. Cuando se conecte la API de FUDO, las ventas, productos y stock van a llegar solos. Facturas antiguas en lote: PDF sueltos o un ZIP con PDF ({{estado.lineas}} productos de facturas guardados).</p></section>
+<p class="nota">Las ventas, productos y stock de FUDO llegan solos por la API; los Excel de FUDO solo hacen falta si la conexión se cae (el bot avisa). El bot recuerda lo que falte. Facturas antiguas en lote: PDF sueltos o un ZIP con PDF ({{estado.lineas}} productos de facturas guardados).</p></section>
 <section class="bloque"><h2>Calendario de datos {{tip('calendario')}}</h2>
 <p class="sub">Cada cuadrito es un día de las últimas 8 semanas. Si hay alguno en rojo, falta subir FUDO de ese día.</p>
 <div class="cal"><div class="cal-h">{% for d in ['Lu','Ma','Mi','Ju','Vi','Sá','Do'] %}<span>{{d}}</span>{% endfor %}</div>
