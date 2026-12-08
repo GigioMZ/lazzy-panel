@@ -81,24 +81,27 @@ def _movimientos(con, productos):
         ent.setdefault(r["p"], []).append((llegada(r["f"], r["c"]), r["q"] or 0, r["c"]))
     nombres = [r[0] for r in con.execute("SELECT DISTINCT producto FROM venta_producto")]
     partes = {n: [x for x in F.componentes(n, nombres) if x] for n in nombres if "+" in n}
+    api = salidas_api(con)          # días con ventas de la API: venta por venta, con lo que se eligió dentro de cada combo
+    dias_api = {f for f, _, _ in api}
     for r in con.execute("SELECT producto p, fecha f, SUM(cantidad) q FROM venta_producto GROUP BY 1, 2"):
+        if r["f"] in dias_api:
+            continue
         for prod in ([r["p"]] if r["p"] not in partes else partes[r["p"]]):
             if prod in productos:
                 sal.setdefault(prod, []).append((r["f"], r["q"], "venta"))
-    for f, p, q in ventas_en_curso(con):      # hoy, venta por venta desde la API (venta_producto tiene solo días cerrados)
+    for f, p, q in api:
         for prod in ([p] if "+" not in p else [x for x in F.componentes(p, nombres + [p]) if x]):
             if prod in productos:
                 sal.setdefault(prod, []).append((f, q, "venta"))
     return ent, sal
 
 
-def ventas_en_curso(con):
-    """Ventas de la API de días que todavía no pasan a venta_producto (el día en curso): [(fecha, producto, cantidad)]."""
+def salidas_api(con):
+    """Lo que salió de cada producto según la API: [(fecha, producto, cantidad)]. Un combo que trae dentro lo que se
+    eligió («Cappu + Sandwich» con su Ciabatta Salame Queso) descuenta eso; si no trae nada, se parte por el nombre."""
     try:
-        ult = con.execute("SELECT MAX(fecha) FROM venta_producto").fetchone()[0] or ""
-        filas = con.execute("SELECT v.fecha f, i.producto p, SUM(i.cantidad) q FROM fudo_item i JOIN fudo_venta v ON v.id=i.venta_id "
-                            "WHERE v.fecha > ? AND v.estado='CLOSED' AND i.cancelado=0 AND i.padre_id IS NULL AND i.producto IS NOT NULL "
-                            "GROUP BY 1, 2", (ult,)).fetchall()
+        filas = con.execute("SELECT v.fecha f, i.id, i.producto p, i.cantidad q, i.padre_id padre FROM fudo_item i JOIN fudo_venta v "
+                            "ON v.id=i.venta_id WHERE v.estado='CLOSED' AND i.cancelado=0 AND i.producto IS NOT NULL").fetchall()
     except Exception:          # base sin las tablas de la API
         return []
     try:
@@ -106,9 +109,13 @@ def ventas_en_curso(con):
         alias = mapa(con)
     except Exception:
         alias = {}
+    con_hijos = {r["padre"] for r in filas if r["padre"] is not None}
     out = {}
     for r in filas:
-        k = (r["f"], alias.get(r["p"], r["p"]))
+        nombre = alias.get(r["p"], r["p"])
+        if r["padre"] is None and r["id"] in con_hijos and "+" in nombre:
+            continue                   # el combo se descuenta por lo que trae dentro
+        k = (r["f"], nombre)
         out[k] = out.get(k, 0) + (r["q"] or 0)
     return [(f, p, q) for (f, p), q in out.items()]
 

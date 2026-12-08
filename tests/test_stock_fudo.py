@@ -72,3 +72,15 @@ def test_ventas_de_hoy_descuentan_stock_y_vitrina():
     VT.registrar(con, "Vegansito", 4, fecha="2026-12-08")
     lote = VT.estado(con, date(2026, 12, 8), con_hoy=True)[0]
     assert lote["quedan"] == 2 and not lote["estimado"]
+
+
+def test_combo_descuenta_lo_que_trae_dentro():
+    con = connect(":memory:")
+    ST.guardar(con, [{"producto": "Ciabatta Salame Queso", "cantidad": 5, "minimo": 0}, {"producto": "Ciabatta Jamon queso", "cantidad": 5, "minimo": 0}],
+               fecha="2026-12-07", corte="2026-12-07")
+    con.execute("INSERT INTO fudo_venta(id,creado,cerrado,fecha,hora,estado,total) VALUES (1,'2026-12-08T10:00:00-03:00','2026-12-08T10:05:00-03:00','2026-12-08',10,'CLOSED',4990)")
+    con.execute("INSERT INTO fudo_item(id,venta_id,producto,cantidad,precio,cancelado,padre_id) VALUES (1,1,'Cappu + Sandwich',1,4990,0,NULL),"
+                "(-2,1,'Ciabatta Salame Queso',1,0,0,1),(-3,1,'Cappuccino',1,0,0,1)")
+    con.commit()
+    est = {x["producto"]: x["esperado"] for x in ST.estado(con, F.load_cfg(con), date(2026, 12, 8))}
+    assert est == {"Ciabatta Salame Queso": 4, "Ciabatta Jamon queso": 5}
