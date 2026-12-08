@@ -19,6 +19,8 @@ def rutina(con, hoy=None):
     st = con.execute("SELECT MAX(fecha) FROM stock_conteo WHERE origen='archivo'").fetchone()[0]
     vt = con.execute("SELECT MAX(fecha) FROM vitrina").fetchone()[0]
     from .vitrina import ACTIVA
+    from . import fudo_api as FA
+    api = bool(FA._param(con, "fudo_oficial"))
     items = [
         {"quien": "javi", "corto": "Mandar las facturas al bot", "cuando": "Cada día", "que": "Mandar al bot cada factura apenas llega (PDF o foto) y las cuentas de luz y agua.",
          "ok": bool(bot and (hoy - date.fromisoformat(bot)).days <= 4), "estado": f"última por el bot: {bot}" if bot else "ninguna todavía"},
@@ -27,10 +29,13 @@ def rutina(con, hoy=None):
          "estado": f"última anotada: {vt}" if vt else "nada anotado todavía", "url": "/stock"},
         {"quien": "javi", "corto": "Revisar el pedido sugerido", "cuando": "Antes de cada pedido", "que": "Pedir al bot /pedido (o mirar Stock): sale lo que hay que pedir a cada proveedor, listo para copiar.",
          "ok": None, "url": "/stock"},
-        {"quien": "guille", "frec": "semanal", "corto": "Subir ventas y productos de FUDO", "cuando": "Lunes", "que": "Subir los dos reportes de FUDO (Ventas y Productos), desde el día 1 del mes hasta el domingo.",
+        {"quien": "guille", "frec": "semanal", "corto": "Revisar la conexión con FUDO", "cuando": "Automático", "api": True,
+         "que": "Ventas, productos y stock llegan solos desde FUDO cada 15 minutos. Solo si la conexión se cae hay que mirarla.",
+         "ok": FA.activa(con), "estado": f"última sincronización: {(FA._param(con, 'fudo_ultimo') or '')[:16].replace('T', ' ')}", "url": "/fudo"},
+        {"excel": True, "quien": "guille", "frec": "semanal", "corto": "Subir ventas y productos de FUDO", "cuando": "Lunes", "que": "Subir los dos reportes de FUDO (Ventas y Productos), desde el día 1 del mes hasta el domingo.",
          "ok": bool(uv and up and uv >= domingo.isoformat() and up >= domingo.isoformat()),
          "estado": f"cargado hasta el {uv}" if uv else "nada cargado", "url": "/cargar"},
-        {"quien": "guille", "frec": "semanal", "corto": "Subir el stock de FUDO", "cuando": "Lunes y último día del mes", "que": "Exportar el stock de FUDO y subir el ZIP tal cual, "
+        {"excel": True, "quien": "guille", "frec": "semanal", "corto": "Subir el stock de FUDO", "cuando": "Lunes y último día del mes", "que": "Exportar el stock de FUDO y subir el ZIP tal cual, "
          "junto con los reportes de ventas y productos, y también el último día del mes.", "ok": bool(st and (hoy - date.fromisoformat(st)).days <= 8),
          "estado": f"último stock: {st}" if st else "todavía no hay stock cargado", "url": "/stock"},
         {"quien": "todos", "corto": "Leer el resumen de la semana", "cuando": "Lunes", "que": "Leer el resumen del bot y mirar Inicio y Productos → Historial de cambios (5 minutos).", "ok": None, "url": "/"},
@@ -42,6 +47,9 @@ def rutina(con, hoy=None):
          "cuando": f"Hasta el {pago.day}/{pago.month}", "que": f"Pagar el F29 de {I.mes_largo(ant)} y mandarle el PDF al bot.",
          "ok": bool(f29), "estado": "recibido" if f29 else "falta el PDF", "url": "/impuestos"},
     ]
+    # con la API como fuente, los Excel de FUDO dejan de ser tarea; si la API se cae (más de 3 horas), vuelven
+    usa_excel = not (api and FA.activa(con))
+    items = [x for x in items if not (x.get("excel") and not usa_excel) and not (x.get("api") and not api)]
     return [x for x in items if ACTIVA or not x.pop("vitrina", False)]
 
 
@@ -77,7 +85,8 @@ def recordatorios(con, hoy=None):
             agregar(r["quien"], r["corto"] + (f" ({r['estado']})" if r.get("estado") and r["frec"] == "semanal" else ""))
         if r.get("pago") and (r["pago"] - hoy).days in (3, 0):
             agregar(r["quien"], r["corto"] + (": vence hoy" if r["pago"] == hoy else ": vence en 3 días"))
-    if manana.month != hoy.month:
+    from . import fudo_api as FA
+    if manana.month != hoy.month and not FA.oficial(con):
         agregar("guille", "Hoy es el último día del mes: al cerrar, exportar el stock de FUDO y subirlo (o mandárselo al bot)")
     return {q: "⏰ Para hoy:\n" + "\n".join(f"• {t}" for t in ts) + "\n\nTodo en https://panel.lazzycoffee.cl/ayuda"
             for q, ts in porq.items() if ts}

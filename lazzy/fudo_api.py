@@ -258,16 +258,23 @@ def ciclo(con, ahora=None, cl=None):
         _marcar(con, "fudo_version", VERSION)
     try:
         res["ventas"] = sincronizar_ventas(con, cl, hoy - timedelta(days=3), hoy)
+        recientes = (hoy - timedelta(days=7)).isoformat()
+        oficial = _param(con, "fudo_oficial") or pasar_a_oficial(con, recientes)
+        if oficial:
+            aplicar(con, (hoy - timedelta(days=3)).isoformat(), hoy.isoformat(), recientes)
         ult_p = _param(con, "fudo_productos")
         if not ult_p or (ahora.replace(tzinfo=None) - datetime.fromisoformat(ult_p)).total_seconds() > 3600:
             res["productos"] = sincronizar_productos(con, cl, hoy)
             _marcar(con, "fudo_productos", ahora.replace(tzinfo=None).isoformat(timespec="seconds"))
+        res["stock"] = stock_automatico(con, ahora.replace(tzinfo=None))
         hist = _param(con, "fudo_historico_hasta")          # la carga histórica avanza hacia atrás, un mes por vuelta
         inicio = con.execute("SELECT MIN(fecha) FROM venta_hora").fetchone()[0] or (hoy - timedelta(days=365)).isoformat()
         tope = date.fromisoformat(hist) if hist else hoy - timedelta(days=3)
         if tope.isoformat() > inicio:
             desde = max(date.fromisoformat(inicio), (tope - timedelta(days=31)))
             res["historico"] = (desde.isoformat(), sincronizar_ventas(con, cl, desde, tope - timedelta(days=1)))
+            if oficial:
+                aplicar(con, desde.isoformat(), (tope - timedelta(days=1)).isoformat(), recientes)
             _marcar(con, "fudo_historico_hasta", desde.isoformat())
         _marcar(con, "fudo_ultimo", ahora.replace(tzinfo=None).isoformat(timespec="seconds"))
         _marcar(con, "fudo_error", "")
@@ -295,8 +302,16 @@ def comparar(con, dias=31, hoy=None):
     return out
 
 
+def oficial(con):
+    """La API ya es la fuente de ventas y stock y está funcionando (si se cae, vuelven los recordatorios de los Excel)."""
+    return bool(_param(con, "fudo_oficial")) and activa(con)
+
+
 def estado(con):
-    return {"ultimo": _param(con, "fudo_ultimo"), "error": _param(con, "fudo_error"), "historico_hasta": _param(con, "fudo_historico_hasta"),
+    return {"oficial": _param(con, "fudo_oficial"), "verificacion": json.loads(_param(con, "fudo_verificacion") or "null"),
+            "pendiente": json.loads(_param(con, "fudo_oficial_pendiente") or "null"), "activa": activa(con),
+            "distintos": [x for x in (_param(con, "fudo_distintos") or "").split(",") if x],
+            "ultimo": _param(con, "fudo_ultimo"), "error": _param(con, "fudo_error"), "historico_hasta": _param(con, "fudo_historico_hasta"),
             "ventas": con.execute("SELECT COUNT(*) FROM fudo_venta").fetchone()[0],
             "items": con.execute("SELECT COUNT(*) FROM fudo_item").fetchone()[0],
             "productos": con.execute("SELECT COUNT(*) FROM fudo_producto").fetchone()[0],
@@ -333,7 +348,7 @@ def derivar(con, desde, hasta, hora_por="apertura", alias=None):
         lista[f] = lista.get(f, 0) + b
         cobrado[f] = cobrado.get(f, 0) + (v["total"] or 0)
         for r in items:
-            if not r["producto"] or r["padre_id"] is not None:   # como el Excel: adicionales y partes de combos no son producto vendido
+            if (r["producto"] or "").strip() in ("", "-", "None") or r["padre_id"] is not None:   # como el Excel: adicionales y partes de combos no son producto vendido
                 continue
             nombre = alias.get(r["producto"], r["producto"])
             kk = (f, r["categoria"] or "", nombre)
@@ -350,27 +365,104 @@ def derivar(con, desde, hasta, hora_por="apertura", alias=None):
     return {"hora": hora, "producto": prod, "medio": medio, "origen": origen, "descuento": desc, "dias": sorted(lista)}
 
 
-def aplicar(con, desde, hasta):
-    """La API pasa a ser la fuente: reemplaza venta_hora, venta_producto, venta_medio_pago y venta_origen de esos días."""
+def aplicar(con, desde, hasta, recientes=None):
+    """La API es la fuente oficial: reemplaza venta_hora, venta_producto, venta_medio_pago y venta_origen de esos días.
+    Desde «recientes» en adelante la API manda siempre (ahí puede haber ventas anuladas después). Antes, un día que ya
+    tenía Excel solo se reemplaza si el total calza: si no calza, se deja el Excel y se cuenta como diferencia."""
     d = derivar(con, desde, hasta)
-    if not d["dias"]:
-        return 0
-    a, b = d["dias"][0], d["dias"][-1]
-    for t in ("venta_hora", "venta_producto", "venta_medio_pago", "venta_origen"):
-        con.execute(f"DELETE FROM {t} WHERE fecha BETWEEN ? AND ?", (a, b))
-    con.executemany("INSERT INTO venta_hora VALUES (?,?,?,?)", [(f, h, round(x), n) for (f, h), (x, n) in d["hora"].items()])
-    con.executemany("INSERT INTO venta_hora VALUES (?,-1,?,0)", [(f, -round(x)) for f, x in d["descuento"].items()])
-    con.executemany("INSERT OR REPLACE INTO venta_producto VALUES (?,?,?,?,?)", [(f, c, p, q, round(m)) for (f, c, p), (q, m) in d["producto"].items()])
-    con.executemany("INSERT INTO venta_medio_pago VALUES (?,?,?,?)", [(f, m, round(x), n) for (f, m), (x, n) in d["medio"].items()])
-    con.executemany("INSERT INTO venta_origen VALUES (?,?,?,?)", [(f, o, round(x), n) for (f, o), (x, n) in d["origen"].items()])
+    api = {}
+    for v in con.execute("SELECT fecha, SUM(total) t FROM fudo_venta WHERE estado='CLOSED' AND fecha BETWEEN ? AND ? GROUP BY fecha", (desde, hasta)):
+        api[v["fecha"]] = v["t"] or 0
+    dias, distintos = [], []
+    for f in d["dias"]:
+        ex = con.execute("SELECT SUM(bruto) FROM venta_hora WHERE fecha=?", (f,)).fetchone()[0]
+        if recientes and f < recientes and ex is not None and abs(ex - api.get(f, 0)) > 1:
+            distintos.append(f)
+            continue
+        dias.append(f)
+    for f in dias:
+        for t in ("venta_hora", "venta_producto", "venta_medio_pago", "venta_origen"):
+            con.execute(f"DELETE FROM {t} WHERE fecha=?", (f,))
+    ok = set(dias)
+    con.executemany("INSERT INTO venta_hora VALUES (?,?,?,?)", [(f, h, round(x), n) for (f, h), (x, n) in d["hora"].items() if f in ok])
+    con.executemany("INSERT INTO venta_hora VALUES (?,-1,?,0)", [(f, -round(x)) for f, x in d["descuento"].items() if f in ok])
+    con.executemany("INSERT OR REPLACE INTO venta_producto VALUES (?,?,?,?,?)",
+                    [(f, c, p, q, round(m)) for (f, c, p), (q, m) in d["producto"].items() if f in ok])
+    con.executemany("INSERT INTO venta_medio_pago VALUES (?,?,?,?)", [(f, m, round(x), n) for (f, m), (x, n) in d["medio"].items() if f in ok])
+    con.executemany("INSERT INTO venta_origen VALUES (?,?,?,?)", [(f, o, round(x), n) for (f, o), (x, n) in d["origen"].items() if f in ok])
+    if distintos:
+        prev = set(filter(None, (_param(con, "fudo_distintos") or "").split(",")))
+        con.execute("INSERT OR REPLACE INTO parametro VALUES ('fudo_distintos', ?)", (",".join(sorted(prev | set(distintos))),))
     con.commit()
-    return len(d["dias"])
+    return len(dias)
+
+
+def _calza(v):
+    """«N de N iguales» en todas las comparaciones."""
+    import re
+    for k in ("horas_apertura", "productos", "medios", "origen", "descuentos"):
+        m = re.match(r"(\d+) de (\d+)", v.get(k, ""))
+        if not m or m.group(1) != m.group(2):
+            return False
+    return True
+
+
+def pasar_a_oficial(con, recientes):
+    """Una sola vez: si lo que arma la API calza en todo con lo que había de los Excel, la API pasa a ser la fuente y se
+    aplica a toda la historia que ya trajo. Deja guardada la verificación (después ya no hay Excel contra qué comparar)."""
+    rg = con.execute("SELECT MIN(f.fecha), MAX(f.fecha) FROM fudo_venta f WHERE EXISTS "
+                     "(SELECT 1 FROM venta_producto v WHERE v.fecha=f.fecha)").fetchone()
+    if not rg or not rg[0]:
+        return None
+    v = verificar(con, rg[0], rg[1])
+    resumen = {k: v[k] for k in ("horas_apertura", "productos", "medios", "origen", "descuentos")}
+    resumen["rango"] = f"{rg[0]} al {rg[1]}"
+    if not _calza(v):
+        _marcar(con, "fudo_oficial_pendiente", json.dumps(resumen, ensure_ascii=False))
+        return None
+    ini, fin = con.execute("SELECT MIN(fecha), MAX(fecha) FROM fudo_venta").fetchone()
+    aplicar(con, ini, fin, recientes)
+    hoy = datetime.now(ZONA).replace(tzinfo=None).isoformat(timespec="minutes")
+    _marcar(con, "fudo_verificacion", json.dumps(resumen, ensure_ascii=False))
+    _marcar(con, "fudo_oficial", hoy)
+    con.execute("DELETE FROM parametro WHERE clave='fudo_oficial_pendiente'")
+    con.commit()
+    return hoy
+
+
+def activa(con, ahora=None):
+    """La API está funcionando: tiene claves y sincronizó bien en las últimas 3 horas."""
+    u = _param(con, "fudo_ultimo")
+    if not u:
+        return False
+    ahora = (ahora or datetime.now(ZONA)).replace(tzinfo=None)
+    return (ahora - datetime.fromisoformat(u)).total_seconds() < 3 * 3600
+
+
+def stock_automatico(con, ahora):
+    """Conteo de stock desde FUDO en las mismas fechas en que antes se subía el ZIP: lunes en la mañana (refleja hasta el
+    domingo) y el último día del mes después del cierre (refleja hasta ese día). Usa la foto de stock recién traída."""
+    from . import stock as ST
+    hoy = ahora.date()
+    if hoy.weekday() == 0 and ahora.hour >= 6:
+        corte = (hoy - timedelta(days=1)).isoformat()
+    elif (hoy + timedelta(days=1)).month != hoy.month and ahora.hour >= 22:
+        corte = hoy.isoformat()
+    else:
+        return None
+    if con.execute("SELECT 1 FROM stock_conteo WHERE fecha=? AND origen='archivo' AND corte=?", (hoy.isoformat(), corte)).fetchone():
+        return None
+    filas = [{"producto": r["nombre"], "cantidad": r["stock"], "minimo": r["stock_min"]} for r in con.execute(
+        "SELECT nombre, stock, stock_min FROM fudo_producto WHERE control_stock=1 AND activo=1 AND stock IS NOT NULL")]
+    if not filas:
+        return None
+    return ST.guardar(con, filas, fecha=hoy.isoformat(), corte=corte)
 
 
 def verificar(con, desde, hasta):
     """Compara lo que armaría la API contra lo que hoy tiene el panel (de los Excel), para decidir el cambio."""
     out = {}
-    for por in ("cierre", "apertura"):
+    for por in ("apertura", "cierre"):
         d = derivar(con, desde, hasta, por)
         ok = tot = 0
         for (f, h), (x, n) in d["hora"].items():
@@ -398,6 +490,12 @@ def verificar(con, desde, hasta):
             if not em.get(k) or abs(em[k][0] - v[0]) > 1 or em[k][1] != v[1]]
     out["medios"] = f"{len(d['medio']) - len(mdif)} de {len(d['medio'])} iguales"
     out["medios_dif"] = mdif[:15]
+    eo = {(r["fecha"], r["origen"]): (r["bruto"], r["tickets"]) for r in con.execute(
+        "SELECT * FROM venta_origen WHERE fecha BETWEEN ? AND ?", (desde, hasta))}
+    odif = [{"k": k, "excel": eo.get(k), "api": (round(v[0]), v[1])} for k, v in d["origen"].items()
+            if not eo.get(k) or abs(eo[k][0] - v[0]) > 1 or eo[k][1] != v[1]]
+    out["origen"] = f"{len(d['origen']) - len(odif)} de {len(d['origen'])} iguales"
+    out["origen_dif"] = odif[:15]
     ed = {r["fecha"]: -r["bruto"] for r in con.execute("SELECT fecha, bruto FROM venta_hora WHERE hora=-1 AND fecha BETWEEN ? AND ?", (desde, hasta))}
     ddif = [(f, ed.get(f, 0), round(x)) for f, x in d["descuento"].items() if abs(ed.get(f, 0) - x) > 1]
     out["descuentos"] = f"{len(d['descuento']) - len(ddif)} de {len(d['descuento'])} días iguales"

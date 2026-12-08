@@ -81,7 +81,7 @@
 {% endif %}
 {% endif %}
 {% if v not in ("vitrina", "pedidos") %}<section class="bloque"><h2>Cómo mantenerlo</h2><ul class="det"><li>Cuando llega un pedido: manden la factura al bot. Si sus productos están vinculados, el stock sube solo.</li>
-<li>Las ventas se descuentan con el reporte de Productos de FUDO de cada lunes. Mientras, la vitrina y el pedido sugerido estiman esos días con el ritmo normal.</li>
+<li>Las ventas se descuentan con lo que llega de FUDO (por la API, cada 15 minutos). El stock de FUDO se toma solo los lunes en la mañana y el último día del mes al cierre.</li>
 <li>Cuando saquen algo del congelador: al bot, «saqué 8 cheesecake berries, 4 brownies». El último día de cada tanda, el bot avisa lo que quedaría con una idea para venderlo.</li>
 <li>Antes de pedir: /pedido en el bot, o la tabla de arriba.</li>
 <li>Cuando ajusten el stock en FUDO (merma, conteo de vitrina) y al cierre de cada mes: exporten el stock y súbanlo. El panel compara, registra la merma y sigue desde lo contado.</li></ul></section>{% endif %}

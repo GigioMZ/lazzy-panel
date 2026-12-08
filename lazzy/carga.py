@@ -155,7 +155,14 @@ def archivos(con, hoy=None):
     from .iva import fecha_pago
     pago = fecha_pago(ant)
     from .insights import mes_largo
-    return [
+    from . import fudo_api as FA
+    if FA.oficial(con):
+        fudo = [{"que": "Ventas, productos y stock de FUDO", "cuando": "Automático, cada 15 minutos", "quien": "—",
+                 "donde": "Llegan solos por la API (Configuración → Conexión con FUDO). Los Excel ya no hacen falta.",
+                 "ultimo": f"hasta el {d(uv)}", "ok": True}]
+    else:
+        fudo = None
+    filas = [
         {"que": "Ventas de FUDO", "cuando": "Cada lunes", "quien": "Guille", "donde": "FUDO → Reportes → Ventas, del día 1 del mes al domingo, exportar a Excel",
          "ultimo": f"hasta el {d(uv)}", "ok": bool(uv and uv >= domingo.isoformat())},
         {"que": "Productos de FUDO", "cuando": "Cada lunes", "quien": "Guille", "donde": "FUDO → Reportes → Productos, las mismas fechas, exportar a Excel",
@@ -170,3 +177,4 @@ def archivos(con, hoy=None):
         {"que": "Facturas de proveedores, luz y agua", "cuando": "Apenas llegan", "quien": "Javi", "donde": "Mandarle la foto o el PDF al bot",
          "ultimo": f"el {d(bot)}", "ok": dias(bot) <= 7},
     ]
+    return (fudo + filas[3:]) if fudo else filas

@@ -1538,7 +1538,7 @@ def fudo_page(request: Request):
         items = [dict(r) for r in con.execute("SELECT * FROM fudo_item WHERE venta_id=?", (int(vid),))]
     prods = con.execute("SELECT COUNT(*) n, SUM(control_stock) st, SUM(activo) act FROM fudo_producto").fetchone()
     rg = con.execute("SELECT MIN(f.fecha), MAX(f.fecha) FROM fudo_venta f WHERE EXISTS (SELECT 1 FROM venta_producto v WHERE v.fecha=f.fecha)").fetchone()
-    ver = FA.verificar(con, rg[0], rg[1]) if rg and rg[0] else None
+    ver = FA.verificar(con, rg[0], rg[1]) if rg and rg[0] and not FA._param(con, "fudo_oficial") else None
     return page(request, "fudo.html", ver=ver, ver_rango=f"{rg[0]} al {rg[1]}" if ver else "", claves=claves.estado(), est=FA.estado(con), comp=FA.comparar(con),
                 ejemplo=json.dumps(json.loads(ej[0]), ensure_ascii=False, indent=1)[:6000] if ej else None, items=items,
                 prods=dict(prods), msg=request.session.pop("msg", None),

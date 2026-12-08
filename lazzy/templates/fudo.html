@@ -1,6 +1,11 @@
 {% extends "base.html" %}{% block title %}Conexión con FUDO{% endblock %}{% block main %}
 <div class="cab"><h1>Conexión con FUDO</h1></div>
-<p class="sub">Con la API de FUDO (plan Pro) las ventas, los productos y el stock llegan solos, venta por venta, cada 15 minutos. Durante 2 semanas se comparan con los Excel; cuando calcen, los Excel dejan de ser necesarios.</p>
+<p class="sub">Con la API de FUDO (plan Pro) las ventas, los productos y el stock llegan solos, venta por venta, cada 15 minutos.</p>
+{% if est.oficial %}<p class="aviso">La API es la fuente oficial desde el {{est.oficial[8:10]}}/{{est.oficial[5:7]}} {{est.oficial[11:16]}}: ventas, productos, medios de pago y stock salen de aquí y los Excel de FUDO ya no hay que subirlos.
+{% if est.verificacion %}Antes del cambio se comparó con los Excel ({{est.verificacion.rango}}): horas {{est.verificacion.horas_apertura}}, productos {{est.verificacion.productos}}, medios de pago {{est.verificacion.medios}}, origen {{est.verificacion.origen}}, descuentos {{est.verificacion.descuentos}}.{% endif %}
+{% if not est.activa %} <b>Ojo: hace más de 3 horas que no sincroniza; mientras, vuelven los recordatorios de subir los Excel.</b>{% endif %}
+{% if est.distintos %} Días antiguos donde la API no calzó con el Excel y se dejó el Excel: {{est.distintos|join(', ')}}.{% endif %}</p>
+{% elif est.pendiente %}<p class="aviso">Todavía no es la fuente oficial: no calzó todo con los Excel ({{est.pendiente}}).</p>{% endif %}
 {% if msg %}<p class="aviso">{{msg}}</p>{% endif %}
 <p><span class="st {{'ok' if claves.fudo else 'warn'}}">{{'Conectado' if claves.fudo else 'Sin conectar'}}</span>
 {% if est.ultimo %} Última sincronización: {{est.ultimo[8:10]}}/{{est.ultimo[5:7]}} {{est.ultimo[11:16]}}.{% endif %}
@@ -33,8 +38,8 @@
 
 {% if ver %}<section class="bloque"><h2>Verificación detallada ({{ver_rango}})</h2>
 <p class="sub">Lo que la API arma contra lo que hoy tiene el panel desde los Excel.</p>
-<ul><li>Venta por hora (hora de cierre): {{ver.horas_cierre}}. Por hora de apertura: {{ver.horas_apertura}}.</li>
-<li>Productos (día y producto): {{ver.productos}}.</li><li>Medios de pago: {{ver.medios}}.</li><li>Descuentos: {{ver.descuentos}}.</li></ul>
+<ul><li>Venta por hora: {{ver.horas_apertura}}.</li>
+<li>Productos (día y producto): {{ver.productos}}.</li><li>Medios de pago: {{ver.medios}}.</li><li>Origen: {{ver.origen}}.</li><li>Descuentos: {{ver.descuentos}}.</li></ul>
 {% if ver.productos_dif %}<details class="plegado"><summary><h2>Diferencias en productos</h2></summary><div class="tabla"><table><tr><th>Día</th><th class="l">Producto</th><th>Excel (cant., $)</th><th>API (cant., $)</th></tr>
 {% for d in ver.productos_dif %}<tr><td>{{d.fecha}}</td><td class="l">{{d.producto}}</td><td>{{d.excel}}</td><td>{{d.api}}</td></tr>{% endfor %}</table></div></details>{% endif %}
 {% if ver.medios_dif %}<p class="nota">Medios distintos: {{ver.medios_dif}}</p>{% endif %}

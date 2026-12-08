@@ -133,3 +133,33 @@ def test_derivar_y_aplicar(monkeypatch):
     assert con.execute("SELECT bruto FROM venta_medio_pago").fetchone()[0] == 7480
     v = FA.verificar(con, "2026-12-07", "2026-12-07")
     assert v["productos"] == "2 de 2 iguales" and v["horas_cierre"].startswith("1 de 1")
+
+
+def test_pasa_a_oficial_solo_si_calza(monkeypatch):
+    monkeypatch.setattr(FA.time, "sleep", lambda s: None)
+    from lazzy import ayuda as A, carga as C
+    con = connect(":memory:")
+    http = FakeHTTP()
+    http.n429 = 0
+    FA.sincronizar_ventas(con, FA.Cliente("k", "s", http), date(2026, 12, 7), date(2026, 12, 7))
+    FA.aplicar(con, "2026-12-07", "2026-12-07")                       # «Excel» igual a la API
+    con.execute("UPDATE venta_medio_pago SET bruto = bruto + 100")    # un Excel que no calza
+    assert FA.pasar_a_oficial(con, "2026-12-01") is None and FA._param(con, "fudo_oficial_pendiente")
+    con.execute("UPDATE venta_medio_pago SET bruto = bruto - 100")
+    assert FA.pasar_a_oficial(con, "2026-12-01") and FA._param(con, "fudo_verificacion")
+    FA._marcar(con, "fudo_ultimo", datetime.now().isoformat(timespec="seconds"))
+    cortos = [r["corto"] for r in A.rutina(con)]
+    assert "Revisar la conexión con FUDO" in cortos and "Subir ventas y productos de FUDO" not in cortos
+    assert C.archivos(con)[0]["que"].startswith("Ventas, productos y stock")
+    FA._marcar(con, "fudo_ultimo", "2026-01-01T00:00:00")             # API caída: vuelven los Excel
+    assert "Subir ventas y productos de FUDO" in [r["corto"] for r in A.rutina(con)]
+
+
+def test_stock_automatico():
+    con = connect(":memory:")
+    con.execute("INSERT INTO fudo_producto(id,nombre,stock,stock_min,control_stock,activo) VALUES (1,'Brownies',14,5,1,1),(2,'Latte',0,NULL,0,1)")
+    assert FA.stock_automatico(con, datetime(2026, 12, 9, 10)) is None              # miércoles: nada
+    r = FA.stock_automatico(con, datetime(2026, 12, 14, 7))                          # lunes
+    assert r["corte"] == "2026-12-13" and con.execute("SELECT cantidad FROM stock_conteo WHERE producto='Brownies'").fetchone()[0] == 14
+    assert FA.stock_automatico(con, datetime(2026, 12, 14, 9)) is None               # una vez
+    assert FA.stock_automatico(con, datetime(2026, 12, 31, 22, 30))["corte"] == "2026-12-31"
