@@ -85,7 +85,32 @@ def _movimientos(con, productos):
         for prod in ([r["p"]] if r["p"] not in partes else partes[r["p"]]):
             if prod in productos:
                 sal.setdefault(prod, []).append((r["f"], r["q"], "venta"))
+    for f, p, q in ventas_en_curso(con):      # hoy, venta por venta desde la API (venta_producto tiene solo días cerrados)
+        for prod in ([p] if "+" not in p else [x for x in F.componentes(p, nombres + [p]) if x]):
+            if prod in productos:
+                sal.setdefault(prod, []).append((f, q, "venta"))
     return ent, sal
+
+
+def ventas_en_curso(con):
+    """Ventas de la API de días que todavía no pasan a venta_producto (el día en curso): [(fecha, producto, cantidad)]."""
+    try:
+        ult = con.execute("SELECT MAX(fecha) FROM venta_producto").fetchone()[0] or ""
+        filas = con.execute("SELECT v.fecha f, i.producto p, SUM(i.cantidad) q FROM fudo_item i JOIN fudo_venta v ON v.id=i.venta_id "
+                            "WHERE v.fecha > ? AND v.estado='CLOSED' AND i.cancelado=0 AND i.padre_id IS NULL AND i.producto IS NOT NULL "
+                            "GROUP BY 1, 2", (ult,)).fetchall()
+    except Exception:          # base sin las tablas de la API
+        return []
+    try:
+        from .alias import mapa
+        alias = mapa(con)
+    except Exception:
+        alias = {}
+    out = {}
+    for r in filas:
+        k = (r["f"], alias.get(r["p"], r["p"]))
+        out[k] = out.get(k, 0) + (r["q"] or 0)
+    return [(f, p, q) for (f, p), q in out.items()]
 
 
 def _despues(mov, conteo):

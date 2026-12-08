@@ -260,8 +260,11 @@ def ciclo(con, ahora=None, cl=None):
         res["ventas"] = sincronizar_ventas(con, cl, hoy - timedelta(days=3), hoy)
         recientes = (hoy - timedelta(days=7)).isoformat()
         oficial = _param(con, "fudo_oficial") or pasar_a_oficial(con, recientes)
-        if oficial:
-            aplicar(con, (hoy - timedelta(days=3)).isoformat(), hoy.isoformat(), recientes)
+        if oficial:     # a las tablas del panel pasan solo días cerrados; el día en curso se lee directo de la API
+            aplicar(con, (hoy - timedelta(days=3)).isoformat(), (hoy - timedelta(days=1)).isoformat(), recientes)
+            for t in ("venta_hora", "venta_producto", "venta_medio_pago", "venta_origen"):
+                con.execute(f"DELETE FROM {t} WHERE fecha >= ?", (hoy.isoformat(),))
+            con.commit()
         ult_p = _param(con, "fudo_productos")
         if not ult_p or (ahora.replace(tzinfo=None) - datetime.fromisoformat(ult_p)).total_seconds() > 3600:
             res["productos"] = sincronizar_productos(con, cl, hoy)

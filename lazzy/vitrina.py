@@ -92,8 +92,8 @@ def estado(con, hoy=None, con_hoy=False):
                 if f["fecha"] == ds and f["tipo"] == "saca":
                     lotes.append({"producto": p, "fecha": ds, "sacados": f["cantidad"], "quedan": f["cantidad"],
                                   "ultimo_dia": (d + timedelta(days=v - 1)).isoformat(), "vida": v})
-            if d < hoy or (con_hoy and d == hoy and ult and ds <= ult):     # lo de hoy cuenta solo si ya llegó de FUDO
-                if ult and ds <= ult:
+            if d < hoy or (con_hoy and d == hoy):     # lo de hoy cuenta con lo vendido hasta ahora (API de FUDO)
+                if (ult and ds <= ult) or ds in reales.get(p, {}) or d == hoy:
                     usa = reales.get(p, {}).get(ds, 0)
                 else:
                     usa, estimado = ritmo.get(p, 0), True
