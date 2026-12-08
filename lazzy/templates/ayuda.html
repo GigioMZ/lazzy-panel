@@ -1,5 +1,10 @@
 {% extends "base.html" %}{% block title %}Ayuda{% endblock %}{% block main %}
 <div class="cab"><h1>Ayuda</h1></div>
+<section class="bloque guia-pdf"><h2>Guía del bot y el panel (para Javi)</h2>
+<p class="sub">Todo lo del día a día, con lo que hay que escribirle al bot y lo que responde: facturas, stock en FUDO, vitrina, pedidos, preguntas y el asesor. 14 páginas, diciembre 2026.</p>
+<p><a class="btn" href="/static/guia-bot-y-panel.pdf" target="_blank" rel="noopener">Abrir la guía (PDF)</a> <a class="btn sec" href="/static/guia-bot-y-panel.pdf" download>Descargar</a></p>
+<div class="guia-pags">{% for n in range(1, 15) %}<a href="/static/guia/p-{{'%02d'|format(n)}}.jpg" target="_blank" rel="noopener"><img src="/static/guia/p-{{'%02d'|format(n)}}.jpg" alt="Guía, página {{n}}" loading="lazy"></a>{% endfor %}</div>
+</section>
 <section><h2>Cómo usar el panel</h2>
 <p class="sub">Las ventas y el stock llegan solos desde FUDO; mira <a href="/">Inicio</a> cuando quieras. Una vez al mes, los primeros días: sube las compras del SII del mes anterior, ponle categoría a los proveedores nuevos en <a href="/compras">Facturas y proveedores</a> y revisa el mes cerrado. Las facturas llegan por el bot y, si sus productos están vinculados en la ficha del proveedor, los costos se actualizan solos; si no, se cambian en <a href="/insumos">Insumos y precios</a> o en la ficha de cada producto.</p></section>
 <section class="bloque"><h2>Rutina</h2><p class="sub">Lo que mantiene los números al día, y cómo está hoy.</p>

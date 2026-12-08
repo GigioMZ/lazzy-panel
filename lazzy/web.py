@@ -84,17 +84,18 @@ def tip(clave):
 
 T.env.globals.update(tip=tip, G=GLOSARIO, CATS_UI=CATEGORIAS_UI, GRUPOS=GRUPO_NOMBRE)
 # Menú: 8 secciones (como Toast, Square, Lightspeed, MarginEdge, Restaurant365 y Loyverse) con sub-pestañas arriba.
+# Ordenado por la pregunta que responde cada sección: qué pasó (Ventas, Productos, Stock, Compras, Resultados),
+# qué hacer (Negocio: asesor, ideas, simulador, calendario, decisiones) y cómo se alimenta (Configuración).
 NAV = [("Inicio", [("/", "Inicio")]),
-       ("Ventas", [("/ventas", "Por día y hora"), ("/ventas?v=ideas", "Ideas para vender más")]),
+       ("Ventas", [("/ventas", "Por día y hora"), ("/turnos", "Por turno")]),
        ("Productos", [("/productos", "Márgenes"), ("/productos?v=precios", "Precios a revisar"), ("/productos?v=combos", "Combos"),
                       ("/seguimiento", "Historial de cambios")]),
        ("Stock", [("/stock", "Inventario")] + ([("/stock?v=vitrina", "Vitrina")] if VT.ACTIVA else []) + [("/stock?v=pedidos", "Pedidos")]),
        ("Compras", [("/compras", "Proveedores y facturas"), ("/insumos", "Insumos"), ("/costos-fijos", "Gastos fijos")]),
-       ("Equipo", [("/turnos", "Turnos")]),
-       ("Resultados", [("/resultados", "Estado de resultados"), ("/mes", "Cierre del mes"), ("/impuestos", "IVA y F29"),
-                       ("/simulador", "Simulador")]),
-       ("Negocio", [("/asesor", "Asesor"), ("/calendario", "Calendario y clima"), ("/bitacora", "Bitácora de decisiones"), ("/ficha", "Ficha del negocio")]),
-       ("Configuración", [("/cargar", "Subir archivos"), ("/fudo", "Conexión con FUDO"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios"), ("/ayuda", "Ayuda")])]
+       ("Resultados", [("/resultados", "Estado de resultados"), ("/mes", "Cierre del mes"), ("/impuestos", "IVA y F29")]),
+       ("Negocio", [("/asesor", "Asesor"), ("/ventas?v=ideas", "Ideas para vender más"), ("/simulador", "Simulador"),
+                    ("/calendario", "Calendario y clima"), ("/bitacora", "Bitácora de decisiones"), ("/ficha", "Ficha del negocio")]),
+       ("Configuración", [("/cargar", "Subir archivos"), ("/fudo", "Conexión con FUDO"), ("/bot", "Bot de Telegram"), ("/clave", "Usuarios"), ("/ayuda", "Ayuda y guía")])]
 # páginas de detalle que viven dentro de una sub-pestaña
 DETALLE = {"/receta": "/productos", "/proveedor": "/compras"}
 
@@ -1410,11 +1411,10 @@ def _propuesta_json(con, i):
 SUGERENCIAS = {
     None: ["¿Cómo vamos este mes contra la meta?", "¿Qué es lo más importante que deberíamos cambiar ahora?", "¿Qué haría para el aniversario del 11?"],
     "Inicio": ["Explícame estos números en simple", "¿Qué es lo más importante que deberíamos cambiar ahora?", "¿Cómo vamos contra la meta del mes?"],
-    "Ventas": ["¿Por qué bajó la venta esta semana?", "¿Qué horario conviene reforzar?", "¿Qué día de la semana rinde menos y qué hago?"],
+    "Ventas": ["¿Por qué bajó la venta esta semana?", "¿Los turnos calzan con las horas de más venta?", "¿Conviene abrir los sábados en la tarde?"],
     "Productos": ["¿Qué precio debería revisar primero?", "¿Qué producto conviene sacar o cambiar?", "Simula subir el latte a $3.790"],
     "Stock": ["¿La merma de este mes es normal?", "¿Qué estamos pidiendo de más?", "¿Qué se vence primero?"],
     "Compras": ["¿Qué proveedor subió más este año?", "¿Dónde podemos bajar costos?", "¿Algún gasto raro este mes?"],
-    "Equipo": ["¿Los turnos calzan con las horas de más venta?", "¿Conviene abrir los sábados en la tarde?"],
     "Resultados": ["¿Por qué ganamos menos este mes?", "¿Qué nos falta para llegar al 25% de ganancia?", "¿Cuánto tenemos que apartar para impuestos?"],
     "Negocio": ["¿Qué fecha especial viene y qué hacemos?", "Revisa la estrategia y dime qué cambiarías", "¿Qué aprendimos de las últimas decisiones?"],
 }

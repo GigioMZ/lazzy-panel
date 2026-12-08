@@ -502,3 +502,5 @@ details.plegado>summary{cursor:pointer;list-style:none}details.plegado>summary::
 @media print{.as,.as-fab{display:none}}
 .as-pagina .as-cab{padding:10px 16px}.as-pagina .as-titulo{font-size:20px}
 .json-ej{white-space:pre-wrap;font-size:12px;background:#fff;border:1px solid var(--linea);border-radius:10px;padding:12px;max-height:480px;overflow:auto}
+
+.guia-pags{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-top:12px}.guia-pags img{width:100%;height:auto;border:1px solid #e5dccb;border-radius:8px;box-shadow:0 1px 3px rgba(60,40,20,.08);background:#fff}

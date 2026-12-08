@@ -102,7 +102,7 @@ def test_menu_por_secciones(tmp_path):
     login(c)
     t = c.get("/ventas").text
     assert 'class="item on" href="/ventas"' in t and 'aria-current="page" class="on">Por día y hora' in t
-    for nombre in ("Inicio", "Ventas", "Productos", "Stock", "Compras", "Equipo", "Resultados", "Configuración"):
+    for nombre in ("Inicio", "Ventas", "Productos", "Stock", "Compras", "Resultados", "Negocio", "Configuración"):
         assert f">{nombre}</a>" in t
     t = c.get("/impuestos").text
     assert 'class="item on" href="/resultados"' in t and 'aria-current="page" class="on">IVA y F29' in t
@@ -110,7 +110,9 @@ def test_menu_por_secciones(tmp_path):
     assert 'class="on">Precios a revisar' in c.get("/productos?v=precios").text
     assert 'class="on">Combos' in c.get("/productos?v=combos").text
     assert 'class="on">Simulador' in c.get("/simulador").text
-    assert 'class="on">Ideas para vender más' in c.get("/ventas?v=ideas").text
+    t = c.get("/ventas?v=ideas").text
+    assert 'class="on">Ideas para vender más' in t and 'class="item on" href="/asesor"' in t
+    assert 'class="item on" href="/ventas"' in c.get("/turnos").text
     r = c.get("/decisiones?v=tendencias", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/ventas"
 

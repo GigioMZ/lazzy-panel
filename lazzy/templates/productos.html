@@ -8,7 +8,7 @@
 <td>{{o.deja|clp if o.deja is defined else '—'}}</td><td>{% if o.margen is defined %}{{o.margen}}% <span class="nota">({{o.margen_sep}}% por separado)</span>{% else %}<span class="nota">falta costo</span>{% endif %}</td><td>{{o.deja_mes|clp if o.deja_mes is defined else '—'}}</td></tr>{% endfor %}</table></div>
 {% for o in of.actuales if o.margen is defined and o.margen_sep - o.margen >= 10 %}<p class="nota">{{o.producto}} deja {{o.margen}}% contra {{o.margen_sep}}% si se compran por separado: el descuento de {{o.descuento}}% conviene solo si trae ventas que no habría sin el combo. Mira su efecto en el <a href="/seguimiento?producto={{o.producto|urlencode}}">Historial de cambios</a>.</p>{% endfor %}
 {% else %}<p class="sub">No hay combos en la carta (productos con «+» en el nombre en FUDO).</p>{% endif %}
-<p class="nota">Ideas de combos nuevos en <a href="/ventas?v=ideas">Ventas → Ideas para vender más</a>.</p>
+<p class="nota">Ideas de combos nuevos en <a href="/ventas?v=ideas">Negocio → Ideas para vender más</a>.</p>
 </section>
 {% else %}<div class="cab"><h1>Márgenes</h1>{{ rango_meses(ps, desde, hasta) }}</div>
 {{ botones_periodo(atajos, desde, hasta) }}
