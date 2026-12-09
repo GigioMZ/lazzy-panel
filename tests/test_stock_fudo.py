@@ -102,3 +102,12 @@ def test_vitrina_agrupa_tandas_del_mismo_dia():
     lotes = VT.estado(con, date(2026, 12, 8))
     assert len(lotes) == 1 and lotes[0]["sacados"] == 5
     assert VT.por_dia(lotes)[0][2] == [("Vegansito", 5, False)]
+
+
+def test_vitrina_por_producto_con_tandas_de_dias_distintos(monkeypatch):
+    from lazzy import vitrina as VT, bot as B
+    con = base()
+    VT.registrar(con, "Vegansito", 2, fecha=(date.today() - __import__("datetime").timedelta(days=1)).isoformat())
+    VT.registrar(con, "Vegansito", 3, fecha=date.today().isoformat())
+    t = B.texto_vitrina(con)
+    assert "• Vegansito: " in t and "3 hasta el" in t and t.count("Vegansito") == 2

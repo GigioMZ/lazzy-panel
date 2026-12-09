@@ -664,23 +664,38 @@ DIAS_C = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domi
 
 
 def texto_vitrina(con):
-    """Lo que hay en vitrina, agrupado por el día en que vence: una línea por producto."""
+    """Lo que hay en vitrina: una entrada por producto con su total (para contar contra la vitrina real) y, si tiene
+    tandas que vencen en días distintos, cuánto vence cada día. Arriba, lo que vence hoy o mañana."""
     ahora = datetime.now(ZONA)
     hoy = ahora.date()
     lotes = VT.estado(con, hoy, con_hoy=True)
     if not lotes:
         return "No hay nada anotado en vitrina. Cuando saquen algo del congelador: «saqué 8 cheesecake berries, 4 brownies»."
-    total = sum(x["quedan"] for x in lotes)
-    t = [f"🍰 Vitrina ahora ({DIAS_C[hoy.weekday()][:3]} {hoy.day}/{hoy.month}, {ahora:%H:%M}): {total:g} en total"]
-    for ult, dias, prods in VT.por_dia(lotes):
-        f = date.fromisoformat(ult)
-        cuando = "Hoy es su último día" if dias <= 0 else "Mañana es su último día" if dias == 1 else \
-            f"Hasta el {DIAS_C[f.weekday()]} {f.day}/{f.month}"
-        t.append(f"\n{'⚠️ ' if dias <= 1 else ''}{cuando}:")
-        t += [f"• {p}: {'~' if e else ''}{q:g}" for p, q, e in prods]
-    if any(x["estimado"] for x in lotes):
+    corto = lambda d: f"{DIAS_C[d.weekday()][:3]} {d.day}/{d.month}"
+    cuando = lambda x: "vencen hoy" if x["dias"] <= 0 else "hasta mañana" if x["dias"] == 1 else \
+        "hasta el " + corto(date.fromisoformat(x["ultimo_dia"]))
+    est = any(x["estimado"] for x in lotes)
+    num = lambda q, e: f"{'~' if e else ''}{q:g}"
+    t = [f"🍰 Vitrina ahora ({corto(hoy)}, {ahora:%H:%M}): {num(sum(x['quedan'] for x in lotes), est)} en total"]
+    urg = [x for x in lotes if x["dias"] <= 1]
+    if urg:
+        t.append("⚠️ " + "; ".join(f"{num(x['quedan'], x['estimado'])} {x['producto']} {'vencen hoy' if x['dias'] <= 0 else 'vencen mañana'}"
+                                   for x in sorted(urg, key=lambda x: (x["dias"], x["producto"]))))
+    t.append("")
+    por_prod = {}
+    for x in lotes:
+        por_prod.setdefault(x["producto"], []).append(x)
+    for p in sorted(por_prod):
+        ls = sorted(por_prod[p], key=lambda x: x["ultimo_dia"])
+        total, e = sum(x["quedan"] for x in ls), any(x["estimado"] for x in ls)
+        if len(ls) == 1:
+            t.append(f"• {p}: {num(total, e)} ({cuando(ls[0])})")
+        else:
+            t.append(f"• {p}: {num(total, e)}")
+            t += [f"    {num(x['quedan'], x['estimado'])} {cuando(x)}" for x in ls]
+    if est:
         t.append("\n~ estimado: faltan ventas de FUDO de algún día, así que uso su ritmo normal.")
-    t.append("\nSi ven otra cantidad: «en vitrina quedan 2 cheesecake berries».")
+    t.append("\nSi ven otra cantidad: «en vitrina quedan 2 cheesecake berries» (el total del producto).")
     return "\n".join(t)
 
 

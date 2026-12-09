@@ -148,7 +148,7 @@ def test_bot_vitrina_y_pedido(b):
     assert "ya lo anoté" in enviar("saqué 3 brownies y 2 cheesecake berries")
     tocar("dp:si")
     t = enviar("/vitrina")
-    assert "5 en total" not in t and "• Brownies: 6" in t and "10 en total" in t and t.count("Brownies") == 1   # una línea por producto
+    assert "• Brownies: 6 (hasta " in t and "10 en total" in t and t.count("Brownies") == 1   # una línea por producto
     # plural y error de tipeo
     assert "• 1 Brownies" in enviar("saque 1 brownie")
     t = enviar("saqué 1 chesecake beries")
