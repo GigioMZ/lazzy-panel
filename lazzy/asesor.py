@@ -27,6 +27,7 @@ PRECIOS = {"claude-opus-5-5": (4.0, 20.0, 0.40, 8.0), "claude-sonnet-5-5": (2.0,
 USD_BUSQUEDA = 0.01
 TOPE_USD = 50.0
 VUELTAS = 10
+VUELTAS_FONDO = 18     # un análisis a fondo consulta muchas tablas antes de responder
 RECIENTE = 30000         # caracteres de conversación que van textuales; lo anterior se resume
 QUEDA = 14000            # al resumir, lo que queda textual
 PROHIBIDAS = {"usuario", "telegram_codigo", "telegram_chat", "captura"}
@@ -775,8 +776,9 @@ def preguntar(con, texto, chat_id=0, usuario="", modo="normal", tipo="pregunta",
         guardar_msg(con, chat_id, "user", (f"[{quien}] " if usuario else "") + texto[:6000] + (" [con archivo adjunto]" if adjuntos else ""))
     usd, total, turno = 0.0, {}, {"propuestas": [], "simulados": []}
     j = {}
-    for vuelta in range(VUELTAS):
-        if vuelta == VUELTAS - 1:
+    vueltas = VUELTAS_FONDO if modo in ("fondo", "informe") else VUELTAS
+    for vuelta in range(vueltas):
+        if vuelta == vueltas - 1:
             cuerpo["tool_choice"] = {"type": "none"}
         j = _llamar(http, dict(cuerpo, messages=msgs))
         u = j.get("usage", {})
@@ -802,8 +804,25 @@ def preguntar(con, texto, chat_id=0, usuario="", modo="normal", tipo="pregunta",
         msgs.append({"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": b["id"], "content": _registrar_accion(con, quien, b, ejecutar(con, b["name"], b.get("input") or {}, turno, quien))}
             for b in usos]})
-    _registrar(con, usuario, tipo, modelo, total, usd)
     txt = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
+    if not txt:     # se le acabaron las vueltas o el pensamiento se comió los tokens: que responda con lo que ya consultó
+        if j.get("content") and j.get("stop_reason") != "tool_use":
+            msgs.append({"role": "assistant", "content": [b for b in j["content"] if b.get("type") != "thinking" and b.get("type") != "redacted_thinking"]
+                         or [{"type": "text", "text": "(sigo)"}]})
+            msgs.append({"role": "user", "content": "Con lo que ya consultaste, responde ahora, sin más consultas."})
+        fin = {k: v for k, v in cuerpo.items() if k not in ("thinking", "output_config")}
+        fin.update(tool_choice={"type": "none"}, max_tokens=8000)
+        try:
+            j = _llamar(http, dict(fin, messages=msgs))
+            u = j.get("usage", {})
+            usd += costo(modelo, u)
+            for k, v in u.items():
+                if isinstance(v, int):
+                    total[k] = total.get(k, 0) + v
+            txt = "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text").strip()
+        except ErrorAsesor:
+            txt = ""
+    _registrar(con, usuario, tipo, modelo, total, usd)
     if formato != "panel":
         txt = txt.replace("**", "")
     txt = txt or "No logré armar una respuesta con los datos. Pregúntame más específico."

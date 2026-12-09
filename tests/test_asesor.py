@@ -300,3 +300,14 @@ def test_bot_operacion_hoy_tareas_y_derivar(tmp_path, monkeypatch):
     B.enviar_tareas(con, tg)
     assert len(tg.enviados) == n                                        # se recuerda una sola vez
     assert B.ANALISIS.search("¿conviene subir el latte?") and not B.ANALISIS.search("¿cuánto vendimos ayer?")
+
+
+def test_si_no_hay_texto_responde_con_lo_consultado(tmp_path, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    con = base(tmp_path)
+    vacio = R({"content": [{"type": "thinking", "thinking": "...", "signature": "x"}], "stop_reason": "max_tokens",
+               "usage": {"input_tokens": 10, "output_tokens": 10}})
+    api = FakeAPI([uso("t1", "consultar_datos", {"sql": "SELECT 1"}), vacio, txt("Respuesta final con lo consultado.")])
+    r = AS.preguntar(con, "¿cómo vamos?", http=api, guardar=False)
+    assert r["texto"] == "Respuesta final con lo consultado."
+    assert api.cuerpos[-1]["tool_choice"] == {"type": "none"} and "thinking" not in api.cuerpos[-1]
