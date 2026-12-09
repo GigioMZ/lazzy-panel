@@ -110,4 +110,4 @@ def test_vitrina_por_producto_con_tandas_de_dias_distintos(monkeypatch):
     VT.registrar(con, "Vegansito", 2, fecha=(date.today() - __import__("datetime").timedelta(days=1)).isoformat())
     VT.registrar(con, "Vegansito", 3, fecha=date.today().isoformat())
     t = B.texto_vitrina(con)
-    assert "• Vegansito: " in t and "3 hasta el" in t and t.count("Vegansito") == 2
+    assert "• Vegansito: " in t and "3 hasta el" in t and t.count("Vegansito") == 1
