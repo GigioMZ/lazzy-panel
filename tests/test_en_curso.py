@@ -36,8 +36,12 @@ def test_venta_hoy_contra_dia_normal():
     v = EC.venta_hoy(con, datetime(2026, 12, 8, 13, 0))
     assert v["total"] == 4000 and v["normal"] == 30000 and v["normal_dia"] == 60000 and v["proyeccion"] == 8000
     assert v["turnos"] == {"Javi": 4000} and v["top"] == [("Cappuccino", 1)]
+    assert "temprano para comparar" in EC.texto_venta(con, datetime(2026, 12, 8, 13, 0))    # 1 venta: el % engaña
+    venta(con, 101, HOY.isoformat(), 11, 0, 1000); venta(con, 102, HOY.isoformat(), 12, 0, 1000)
     t = EC.texto_venta(con, datetime(2026, 12, 8, 13, 0))
-    assert "87% abajo" in t and "Javi" in t
+    assert "80% abajo" in t and "Javi" in t and "en 3 ventas" in t
+    con.execute("INSERT INTO calendario(fecha,nombre,tipo,origen,creado) VALUES ('2026-12-08','Inmaculada Concepción','feriado','x','x')")
+    assert "hoy es Inmaculada Concepción" in EC.texto_venta(con, datetime(2026, 12, 8, 13, 0))
 
 
 def test_dia_flojo_una_vez_por_corte():

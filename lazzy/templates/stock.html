@@ -11,7 +11,7 @@
 {% if vitrina %}<div class="tabla" style="max-width:760px"><table><tr><th class="l">Producto</th><th>Sacados</th><th>El</th><th>Quedarían</th><th class="l">Último día</th></tr>
 {% for x in vitrina %}<tr class="{{'falta' if x.dias <= 0}}"><td class="l">{{x.producto}}</td><td>{{x.sacados|round|int}}</td><td>{{x.fecha[8:10]}}-{{x.fecha[5:7]}}</td><td>{{'~' if x.estimado}}{{x.quedan|round|int}}</td>
 <td class="l">{{x.ultimo_dia[8:10]}}-{{x.ultimo_dia[5:7]}}{% if x.dias == 0 %} <span class="delta baja">hoy</span>{% elif x.dias == 1 %} <span class="delta baja">mañana</span>{% endif %}</td></tr>{% endfor %}</table></div>
-<p class="nota">~ estimado: las ventas que todavía no se suben desde FUDO se calculan con el ritmo normal de cada producto.</p>
+{% if vitrina|selectattr("estimado")|list %}<p class="nota">~ estimado: faltan ventas de FUDO de algún día, así que se calculan con el ritmo normal de cada producto.</p>{% endif %}
 {% else %}<p class="sub">Todavía no hay nada anotado.</p>{% endif %}</section>
 <form class="bloque" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="accion" value="ajustes"><input type="hidden" name="v" value="{{v}}">
 <h2>Cuánto dura cada producto en vitrina</h2>

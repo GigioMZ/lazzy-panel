@@ -222,10 +222,15 @@ class Bot:
                 self.tg("sendChatAction", chat_id=chat, action="typing")
                 vt = VT.parsear(self.con, texto)
                 if vt is not None:
-                    return self.tg.enviar(chat, self.vitrina_msg(chat, vt, usuario))
+                    if VT.repetido(self.con, vt):        # el mismo mensaje dos veces: preguntar antes de duplicar
+                        self._pendiente(chat, "dup", {"clase": "vitrina", "p": vt})
+                        return self.tg.enviar(chat, "Eso mismo ya lo anoté hace un rato: " + ", ".join(f"{n:g} {p}" for p, n in vt["items"])
+                                              + ". ¿Sacaron otra tanda igual?", [[{"text": "Sí, anotar de nuevo", "callback_data": "dp:si"},
+                                                                                  {"text": "No, era lo mismo", "callback_data": "dp:no"}]])
+                    return self.responder_stock(chat, "vitrina", vt, usuario)
                 st = ST.parsear_stock(self.con, texto)
                 if st is not None:
-                    return self.tg.enviar(chat, self.stock_msg(chat, st, usuario))
+                    return self.responder_stock(chat, "stock", st, usuario)
                 if P.es_pregunta(texto):
                     asesor = asesor_nombre()
                     if asesor and ANALISIS.search(texto):
@@ -296,6 +301,39 @@ class Bot:
             return self.tg.enviar(chat, f"Cargué {r['documentos']} documentos de compra del SII de {I.mes_largo(per)}.\n\n" + estado_datos(self.con))
         return self.tg.enviar(chat, "No sé qué hacer con ese tipo de archivo. Mándame PDF, foto, Excel de FUDO o CSV del SII.")
 
+    # ---------- respuesta a mensajes de stock y vitrina, con «¿quisiste decir…?» ----------
+    def _pendiente(self, chat, clave, valor=False):
+        k = f"{clave}_{chat}"
+        if valor is False:
+            r = self.con.execute("SELECT valor FROM parametro WHERE clave=?", (k,)).fetchone()
+            self.con.execute("DELETE FROM parametro WHERE clave=?", (k,))
+            self.con.commit()
+            return json.loads(r["valor"]) if r else None
+        self.con.execute("INSERT OR REPLACE INTO parametro VALUES (?,?)", (k, json.dumps(valor, ensure_ascii=False)))
+        self.con.commit()
+
+    def responder_stock(self, chat, clase, p, usuario):
+        txt = self.vitrina_msg(chat, p, usuario) if clase == "vitrina" else self.stock_msg(chat, p, usuario)
+        sg = p.get("sugerencias") or []
+        if not sg:
+            return self.tg.enviar(chat, txt)
+        self._pendiente(chat, "sug", {"clase": clase, "p": dict(p, items=[[x[1], x[2]] for x in sg], faltan=[], sugerencias=[])})
+        pregunta = "; ".join(f"«{x[0]}» ¿es {x[1]}?" for x in sg)
+        return self.tg.enviar(chat, txt + f"\n\n{pregunta}", [[{"text": "Sí, anotar " + ", ".join(f"{x[2]:g} {x[1]}" for x in sg),
+                                                                  "callback_data": "sg:si"}, {"text": "No", "callback_data": "sg:no"}]])
+
+    def boton_pendiente(self, chat, msg, texto_msg, clave, si):
+        pend = self._pendiente(chat, clave)
+        if not pend or not si:
+            return self.tg.editar(chat, msg, texto_msg + ("\n\n→ No anoté nada más." if pend else "\n\n(ya respondido)"))
+        u = self.chat_autorizado(chat)
+        usuario = u["usuario"] if u else ""
+        p = pend["p"]
+        p["items"] = [tuple(x) for x in p["items"]]
+        r = self.vitrina_msg(chat, p, usuario) if pend["clase"] == "vitrina" else self.stock_msg(chat, p, usuario)
+        self.tg.editar(chat, msg, texto_msg + "\n\n→ Listo.")
+        return self.tg.enviar(chat, r)
+
     def stock_msg(self, chat, st, usuario):
         """Llegada sin factura, ajuste de stock («quedan 12 brownies») o merma («se botaron 2 tiramisú por vencidos»)."""
         if not st["items"]:
@@ -324,14 +362,15 @@ class Bot:
         if st["tipo"] != "ajuste":
             for p, n in st["items"]:
                 e = est[p]
+                vit = VT.en_vitrina(self.con, p, hoy) if st["tipo"] == "merma" and VT.ACTIVA else 0
                 lineas.append(f"• {'+' if st['tipo'] == 'llegada' else '-'}{n:g} {p}: ahora deberían quedar {e['esperado']:g}"
-                              + (" ⚠️ bajo el mínimo" if e["bajo"] else ""))
+                              + (f" (en vitrina, {vit:g})" if vit else "") + (" ⚠️ bajo el mínimo" if e["bajo"] else ""))
         titulo = {"llegada": "Anoté la llegada", "ajuste": "Ajusté el stock", "merma": "Anoté la merma"}[st["tipo"]]
         if st["tipo"] == "merma" and st["motivo"]:
             titulo += f" ({st['motivo']})"
         txt = titulo + ":\n" + "\n".join(lineas)
         txt += "\n\nDéjalo igual en FUDO: cada mañana el panel parte de lo que dice FUDO."
-        if st["faltan"]:
+        if st["faltan"] and not st.get("sugerencias"):
             txt += "\nNo reconocí: " + ", ".join(st["faltan"])
         self.con.execute("INSERT INTO captura(chat_id,usuario,creado,estado,tipo,datos,resultado) VALUES (?,?,?,?,?,?,?)",
                          (chat, usuario, datetime.now().isoformat(timespec="seconds"), "guardado", "stock",
@@ -351,11 +390,13 @@ class Bot:
             lineas = []
             for p, n in vt["items"]:
                 fin = hoy + timedelta(days=VT.vida(self.con, p, aj) - 1)
-                lineas.append(f"• {n:g} {p}: en vitrina hasta el {DIAS_C[fin.weekday()]} {fin.day}/{fin.month}")
-            txt = "Anoté lo que salió a vitrina:\n" + "\n".join(lineas) + "\nEl último día te aviso lo que quedaría, a su ritmo de venta."
+                total = VT.en_vitrina(self.con, p, hoy)
+                lineas.append(f"• {n:g} {p}: hasta el {DIAS_C[fin.weekday()]} {fin.day}/{fin.month}"
+                              + (f" (en vitrina ahora: {total:g})" if total > n + 0.05 else ""))
+            txt = "Anoté lo que salió a vitrina:\n" + "\n".join(lineas) + "\nEl último día te aviso lo que quede. Todo lo que hay: /vitrina"
         else:
             txt = "Anoté lo que hay en vitrina:\n" + "\n".join(f"• {p}: {n:g}" for p, n in vt["items"])
-        if vt["faltan"]:
+        if vt["faltan"] and not vt.get("sugerencias"):
             txt += "\nNo reconocí: " + ", ".join(vt["faltan"])
         self.con.execute("INSERT INTO captura(chat_id,usuario,creado,estado,tipo,datos,resultado) VALUES (?,?,?,?,?,?,?)",
                          (chat, usuario, datetime.now().isoformat(timespec="seconds"), "guardado", "stock",
@@ -405,6 +446,8 @@ class Bot:
         if not self.chat_autorizado(chat):
             return
         partes = q.get("data", "").split(":")
+        if partes[0] in ("sg", "dp"):               # «¿quisiste decir…?» y mensaje repetido
+            return self.boton_pendiente(chat, msg, q["message"].get("text", ""), "sug" if partes[0] == "sg" else "dup", partes[1] == "si")
         if partes[0] == "rp":                       # qué llegó en una línea dudosa de factura
             return self.reparto_boton(chat, msg, q["message"].get("text", ""), partes)
         if partes[0] == "th":                       # tarea del asesor marcada como hecha
@@ -621,18 +664,23 @@ DIAS_C = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domi
 
 
 def texto_vitrina(con):
-    hoy = datetime.now(ZONA).date()
+    """Lo que hay en vitrina, agrupado por el día en que vence: una línea por producto."""
+    ahora = datetime.now(ZONA)
+    hoy = ahora.date()
     lotes = VT.estado(con, hoy, con_hoy=True)
     if not lotes:
         return "No hay nada anotado en vitrina. Cuando saquen algo del congelador: «saqué 8 cheesecake berries, 4 brownies»."
-    t = ["En vitrina, según lo que sacaron y lo vendido:"]
-    for x in sorted(lotes, key=lambda x: (x["dias"], x["producto"])):
-        cuando = "hoy es su último día" if x["dias"] == 0 else "mañana es su último día" if x["dias"] == 1 else f"le quedan {x['dias'] + 1} días"
-        t.append(f"• {'~' if x['estimado'] else ''}{x['quedan']:g} {x['producto']} (sacados el {x['fecha'][8:10]}/{x['fecha'][5:7]}): {cuando}")
-    uv = con.execute("SELECT MAX(fecha) FROM venta_producto").fetchone()[0]
-    if any(x["estimado"] for x in lotes) and uv:
-        t.append(f"\n~ Las ventas desde el {uv[8:10]}/{uv[5:7]} todavía no se suben, así que las estimo con su ritmo normal. "
-                 "Si ven otra cosa: «en vitrina quedan 2 cheesecake berries».")
+    total = sum(x["quedan"] for x in lotes)
+    t = [f"🍰 Vitrina ahora ({DIAS_C[hoy.weekday()][:3]} {hoy.day}/{hoy.month}, {ahora:%H:%M}): {total:g} en total"]
+    for ult, dias, prods in VT.por_dia(lotes):
+        f = date.fromisoformat(ult)
+        cuando = "Hoy es su último día" if dias <= 0 else "Mañana es su último día" if dias == 1 else \
+            f"Hasta el {DIAS_C[f.weekday()]} {f.day}/{f.month}"
+        t.append(f"\n{'⚠️ ' if dias <= 1 else ''}{cuando}:")
+        t += [f"• {p}: {'~' if e else ''}{q:g}" for p, q, e in prods]
+    if any(x["estimado"] for x in lotes):
+        t.append("\n~ estimado: faltan ventas de FUDO de algún día, así que uso su ritmo normal.")
+    t.append("\nSi ven otra cantidad: «en vitrina quedan 2 cheesecake berries».")
     return "\n".join(t)
 
 

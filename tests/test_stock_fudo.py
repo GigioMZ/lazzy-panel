@@ -84,3 +84,21 @@ def test_combo_descuenta_lo_que_trae_dentro():
     con.commit()
     est = {x["producto"]: x["esperado"] for x in ST.estado(con, F.load_cfg(con), date(2026, 12, 8))}
     assert est == {"Ciabatta Salame Queso": 4, "Ciabatta Jamon queso": 5}
+
+
+def test_nombres_con_plural_y_tipeo_y_motivo_de_merma():
+    con = base()
+    assert ST.buscar(con, "vengasito") == "Vegansito" and ST.buscar(con, "barras chocolate frambuesa") == "Barra Chocolate Frambuesa"
+    r = ST.parsear_stock(con, "regalamos 1 vegansito")
+    assert r["items"] == [("Vegansito", 1.0)] and r["motivo"] == "regalo"
+    assert ST.buscar(con, "veganzitto") == "Vegansito" and ST._items(con, "2 vegan sito")["sugerencias"][0][1] == "Vegansito"
+
+
+def test_vitrina_agrupa_tandas_del_mismo_dia():
+    from lazzy import vitrina as VT
+    con = base()
+    VT.registrar(con, "Vegansito", 2, fecha="2026-12-08")
+    VT.registrar(con, "Vegansito", 3, fecha="2026-12-08")
+    lotes = VT.estado(con, date(2026, 12, 8))
+    assert len(lotes) == 1 and lotes[0]["sacados"] == 5
+    assert VT.por_dia(lotes)[0][2] == [("Vegansito", 5, False)]

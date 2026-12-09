@@ -284,10 +284,36 @@ def productos(con):
     return [r[0] for r in con.execute("SELECT DISTINCT producto FROM stock_conteo ORDER BY 1")]
 
 
+def _singular(pal, vocab):
+    """«galletas rellenas» → «galleta rellena», «limones» → «limon» (solo si la forma singular existe en algún producto)."""
+    out = []
+    for w in pal:
+        if w not in vocab and w.endswith("es") and w[:-2] in vocab:
+            w = w[:-2]
+        elif w not in vocab and w.endswith("s") and w[:-1] in vocab:
+            w = w[:-1]
+        out.append(w)
+    return out
+
+
+def _corregir(pal, vocab):
+    """Errores de tipeo por palabra («vengasito» → «vegansito»), solo si hay una palabra muy parecida."""
+    import difflib
+    out = []
+    for w in pal:
+        if w not in vocab and len(w) >= 4:
+            c = difflib.get_close_matches(w, vocab, n=1, cutoff=0.8)
+            w = c[0] if c else w
+        out.append(w)
+    return out
+
+
 def buscar(con, texto):
-    """Producto del stock al que se refiere un texto («ciabatta jamon» → Ciabatta Jamon queso)."""
-    t = F._norm(texto)
+    """Producto del stock al que se refiere un texto («ciabatta jamon» → Ciabatta Jamon queso). Acepta plurales
+    («galletas rellenas») y errores de tipeo chicos («vengasito»)."""
     ps = {F._norm(p): p for p in productos(con)}
+    vocab = {w for k in ps for w in k.split()}
+    t = " ".join(_corregir(_singular(F._norm(texto).split(), vocab), vocab))
     if t in ps:
         return ps[t]
     pal = set(t.split())
@@ -298,9 +324,19 @@ def buscar(con, texto):
     return max(cands)[2]
 
 
+def sugerir_producto(con, texto):
+    """Si un nombre no se reconoce, el producto más parecido (para preguntar «¿quisiste decir…?»), o None."""
+    import difflib
+    ps = {F._norm(p): p for p in productos(con)}
+    c = difflib.get_close_matches(F._norm(texto), list(ps), n=1, cutoff=0.6)
+    return ps[c[0]] if c else None
+
+
 def parecidos(con, texto):
     """Productos que calzan con un nombre ambiguo («cheesecake» → los tres cheesecakes)."""
-    pal = set(F._norm(texto).split())
+    ps = {F._norm(p): p for p in productos(con)}
+    vocab = {w for k in ps for w in k.split()}
+    pal = set(_corregir(_singular(F._norm(texto).split(), vocab), vocab))
     return [p for p in productos(con) if pal and pal <= set(F._norm(p).split())]
 
 
@@ -359,7 +395,7 @@ _MERMA = r"^\s*(?:merma|se botaron|se bot[oó]|botamos|se venci[oó]|se venciero
 
 def _items(con, texto):
     import re
-    out, faltan = [], []
+    out, faltan, sugerencias = [], [], []
     texto, _, motivo = texto.partition(" por ")
     for parte in re.split(r",|;|\sy\s|\n", texto):
         m2 = re.match(r"\s*(\d+(?:[.,]\d+)?)\s+(?:de\s+)?(.+?)\s*$", parte) or re.match(r"\s*(.+?)\s+(\d+(?:[.,]\d+)?)\s*$", parte)
@@ -372,7 +408,10 @@ def _items(con, texto):
         else:
             ops = parecidos(con, nombre)
             faltan.append(nombre.strip() + (f" (¿{', '.join(ops[:-1])} o {ops[-1]}?)" if len(ops) > 1 else ""))
-    return {"items": out, "faltan": faltan, "motivo": motivo.strip()[:80] or None}
+            sg = None if len(ops) > 1 else sugerir_producto(con, nombre)
+            if sg:
+                sugerencias.append((nombre.strip(), sg, float(n.replace(",", "."))))
+    return {"items": out, "faltan": faltan, "sugerencias": sugerencias, "motivo": motivo.strip()[:80] or None}
 
 
 def parsear_stock(con, texto):
@@ -384,6 +423,9 @@ def parsear_stock(con, texto):
             r = _items(con, m.group(1))
             if tipo != "llegada" and not r["items"] and not r["faltan"]:
                 return None
+            if tipo == "merma" and not r["motivo"]:      # el verbo ya dice el motivo
+                v = texto.strip().lower()
+                r["motivo"] = "regalo" if "regal" in v else "se cayó" if "cay" in v else "vencido" if "venci" in v else None
             return dict(r, tipo=tipo)
     return None
 

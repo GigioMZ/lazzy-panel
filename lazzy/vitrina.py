@@ -88,10 +88,10 @@ def estado(con, hoy=None, con_hoy=False):
         estimado = False
         while d <= hoy:
             ds = d.isoformat()
-            for f in movs:
-                if f["fecha"] == ds and f["tipo"] == "saca":
-                    lotes.append({"producto": p, "fecha": ds, "sacados": f["cantidad"], "quedan": f["cantidad"],
-                                  "ultimo_dia": (d + timedelta(days=v - 1)).isoformat(), "vida": v})
+            sacados = sum(f["cantidad"] for f in movs if f["fecha"] == ds and f["tipo"] == "saca")
+            if sacados:      # todo lo que salió el mismo día es una sola tanda (vence el mismo día)
+                lotes.append({"producto": p, "fecha": ds, "sacados": sacados, "quedan": sacados,
+                              "ultimo_dia": (d + timedelta(days=v - 1)).isoformat(), "vida": v})
             if d < hoy or (con_hoy and d == hoy):     # lo de hoy cuenta con lo vendido hasta ahora (API de FUDO)
                 if (ult and ds <= ult) or ds in reales.get(p, {}) or d == hoy:
                     usa = reales.get(p, {}).get(ds, 0)
@@ -162,3 +162,33 @@ def texto_lote(x):
     q = math.ceil(x["quedan"] - 0.25)
     cuando = "hoy es su último día" if x["dias"] == 0 else "mañana es su último día"
     return f"{'~' if x['estimado'] else ''}{q:g} {x['producto']} sacados el {x['fecha'][8:10]}/{x['fecha'][5:7]}: {cuando}"
+
+
+
+def por_dia(lotes):
+    """Lo que hay en vitrina agrupado por su último día: [(último_día, días que faltan, [(producto, quedan, estimado)])]."""
+    g = {}
+    for x in lotes:
+        k = x["ultimo_dia"]
+        d = g.setdefault(k, {"dias": x["dias"], "prods": {}})
+        q, e = d["prods"].get(x["producto"], (0, False))
+        d["prods"][x["producto"]] = (q + x["quedan"], e or x["estimado"])
+    return [(k, g[k]["dias"], sorted(((p, round(q, 1), e) for p, (q, e) in g[k]["prods"].items()), key=lambda y: y[0]))
+            for k in sorted(g)]
+
+
+def en_vitrina(con, producto, hoy=None):
+    """Cuánto queda en vitrina de un producto (todas sus tandas)."""
+    return round(sum(x["quedan"] for x in estado(con, hoy, con_hoy=True) if x["producto"] == producto), 1)
+
+
+def repetido(con, vt, minutos=15):
+    """El mismo «saqué …» (mismos productos y cantidades) ya anotado en los últimos minutos: probablemente se reenvió."""
+    if not vt.get("items"):
+        return False
+    desde = (datetime.now() - timedelta(minutes=minutos)).isoformat()
+    for p, n in vt["items"]:
+        if not con.execute("SELECT 1 FROM vitrina WHERE producto=? AND cantidad=? AND tipo=? AND creado >= ?",
+                           (p, float(n), vt["tipo"], desde)).fetchone():
+            return False
+    return True

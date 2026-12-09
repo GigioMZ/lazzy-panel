@@ -38,6 +38,17 @@ def comparables(con, hoy, n=4):
     return out
 
 
+def feriado(con, dia):
+    """Nombre del feriado o fecha especial de un día (para no compararlo como un día normal), o None."""
+    try:
+        r = con.execute("SELECT nombre FROM calendario WHERE fecha <= ? AND COALESCE(hasta, fecha) >= ? AND "
+                        "julianday(COALESCE(hasta, fecha)) - julianday(fecha) <= 2 ORDER BY tipo='feriado' DESC LIMIT 1",
+                        (dia.isoformat(), dia.isoformat())).fetchone()
+        return r["nombre"] if r else None
+    except Exception:
+        return None
+
+
 def venta_hoy(con, ahora=None):
     ahora = ahora or datetime.now()
     hoy = ahora.date()
@@ -83,14 +94,22 @@ def texto_venta(con, ahora=None):
     dia = f"{DIAS[v['fecha'].weekday()]} {v['fecha'].day}/{v['fecha'].month}"
     if not v["ventas"]:
         t = [f"💰 Hoy ({dia}) todavía no hay ventas cerradas en FUDO (revisado a las {ult})."]
+    elif v["ventas"] == 1:
+        t = [f"💰 Hoy ({dia}), ventas cerradas hasta las {ult}: {c(v['total'])} en 1 venta."]
     else:
         t = [f"💰 Hoy ({dia}), ventas cerradas hasta las {ult}: {c(v['total'])} en {v['ventas']} ventas (promedio {c(v['ticket'])})."]
-    if v["normal"]:
-        dif = (v["total"] / v["normal"] - 1) * 100 if v["normal"] else 0
-        t.append(f"Un {DIAS[v['fecha'].weekday()]} normal a esta hora lleva {c(v['normal'])} (promedio de los últimos {len(v['dias_comp'])}): "
-                 + ("vamos igual." if abs(dif) < 5 else f"vamos {abs(dif):.0f}% {'arriba' if dif > 0 else 'abajo'}."))
-        if v["proyeccion"]:
-            t.append(f"A este ritmo el día cerraría en ~{c(v['proyeccion'])} (un día normal cierra en {c(v['normal_dia'])}).")
+    especial = feriado(con, v["fecha"])
+    if especial:
+        t.append(f"Ojo: hoy es {especial}, así que no es un {DIAS[v['fecha'].weekday()]} normal.")
+    if v["normal"] is not None:
+        base = f"Un {DIAS[v['fecha'].weekday()]} normal a esta hora lleva {c(v['normal'])} (promedio de los últimos {len(v['dias_comp'])})"
+        if v["normal"] < 20000 or v["ventas"] < 3:      # con montos chicos el % engaña (1 venta = +400%)
+            t.append(base + ". Todavía es temprano para comparar.")
+        else:
+            dif = (v["total"] / v["normal"] - 1) * 100
+            t.append(base + ": " + ("vamos igual." if abs(dif) < 5 else f"vamos {abs(dif):.0f}% {'arriba' if dif > 0 else 'abajo'}."))
+            if v["proyeccion"]:
+                t.append(f"A este ritmo el día cerraría en ~{c(v['proyeccion'])} (un día normal cierra en {c(v['normal_dia'])}).")
     if v["turnos"] and v["ventas"]:
         t.append("Por turno: " + ", ".join(f"{k} {c(x)}" for k, x in v["turnos"].items()) + ".")
     if v["top"]:
@@ -136,7 +155,7 @@ def dia_flojo(con, ahora):
     if corte is None or not _una_vez(con, f"flojo:{ahora.date()}:{corte}"):
         return None
     v = venta_hoy(con, ahora)
-    if not v["normal"] or v["normal"] < 20000 or v["total"] >= v["normal"] * 0.6:
+    if not v["normal"] or v["normal"] < 20000 or v["total"] >= v["normal"] * 0.6 or feriado(con, ahora.date()):
         return None
     c = I.clp
     return (f"📉 Hoy va flojo: a las {corte}:00 llevamos {c(v['total'])} en {v['ventas']} ventas; un {DIAS[ahora.weekday()]} normal a esta hora lleva "

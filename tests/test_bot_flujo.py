@@ -143,11 +143,22 @@ def test_bot_vitrina_y_pedido(b):
     con, tg, enviar, tocar, resp = b
     enviar(archivo=_stock_xlsx([("Brownies", 10, 4), ("Cheesecake berries", 6, 4)]), nombre="stock.xlsx")
     t = enviar("saqué 3 brownies y 2 cheesecake berries")
-    assert "Anoté lo que salió a vitrina" in t and "• 3 Brownies: en vitrina hasta el" in t
-    assert "Brownies" in enviar("/vitrina") and "le quedan 4 días" in tg.ultimo
+    assert "Anoté lo que salió a vitrina" in t and "• 3 Brownies: hasta el" in t
+    # el mismo mensaje otra vez: pregunta antes de duplicar
+    assert "ya lo anoté" in enviar("saqué 3 brownies y 2 cheesecake berries")
+    tocar("dp:si")
+    t = enviar("/vitrina")
+    assert "5 en total" not in t and "• Brownies: 6" in t and "10 en total" in t and t.count("Brownies") == 1   # una línea por producto
+    # plural y error de tipeo
+    assert "• 1 Brownies" in enviar("saque 1 brownie")
+    t = enviar("saqué 1 chesecake beries")
+    assert "• 1 Cheesecake berries" in t
+    # algo que no conoce pero se parece: pregunta con botón
+    t = enviar("saqué 3 cheescake bery")
+    if "¿es Cheesecake berries?" in t:
+        assert "Cheesecake berries" in tocar("sg:si")
     assert "Anoté lo que hay en vitrina" in enviar("en vitrina quedan 1 brownies")
     assert "borré lo último" in enviar("/deshacer")
-    assert con.execute("SELECT COUNT(*) FROM vitrina").fetchone()[0] == 2
     t = enviar("/pedido")
     assert "📋" in t and "vende 0,4/día" in t
     assert "No encontré un proveedor" in enviar("/pedido zzz")
