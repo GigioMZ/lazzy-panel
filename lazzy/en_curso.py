@@ -200,7 +200,7 @@ def stock_bajo_dia(con, ahora):
     estado = __import__("json").loads(r["valor"]) if r else {"ultimo": "", "avisados": None}
     if estado["ultimo"] and (ahora - datetime.fromisoformat(estado["ultimo"])).total_seconds() < 1800:
         return None
-    bajos = {x["producto"]: x for x in ST.bajo_minimo(con, F.load_cfg(con), ahora.date())}
+    bajos = {x["producto"]: x for x in ST.bajo_minimo(con, F.load_cfg(con), ahora.date()) if (x.get("minimo") or 0) > 0}
     nuevos = [] if estado["avisados"] is None else [p for p in bajos if p not in estado["avisados"]]
     estado = {"ultimo": ahora.isoformat(timespec="seconds"), "avisados": sorted(set(estado["avisados"] or []) | set(bajos))}
     con.execute("INSERT OR REPLACE INTO parametro VALUES (?,?)", (clave, __import__("json").dumps(estado, ensure_ascii=False)))
@@ -294,7 +294,7 @@ def ahora_datos(con, ahora=None):
         mes = {"meta": meta, "real": con_hoy, "pct": round(100 * con_hoy / meta) if meta else None,
                "proy": rit["proy_venta"] if rit else None, "avance": rit["avance"] if rit else None}
     try:
-        bajos = ST.bajo_minimo(con, cfg, hoy)
+        bajos = [x for x in ST.bajo_minimo(con, cfg, hoy) if (x.get("minimo") or 0) > 0]   # sin mínimo puesto no es alerta
     except Exception:
         bajos = []
     try:

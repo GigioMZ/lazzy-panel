@@ -7,6 +7,7 @@
 <div class="tarjeta"><div class="t">Contra un {{ ['lunes','martes','miércoles','jueves','viernes','sábado','domingo'][v.fecha.weekday()] }} normal</div>
 {% if a.feriado %}<div class="n">—</div><div class="d">Hoy es {{a.feriado}}: no se compara</div>
 {% elif a.texto_comp and a.texto_comp.pct is not none %}<div class="n {{ 'malo' if a.texto_comp.pct < -10 }}">{{ '+' if a.texto_comp.pct >= 0 }}{{a.texto_comp.pct}}%</div><div class="d">a esta hora lleva {{a.texto_comp.normal|clp}}</div>
+{% elif a.texto_comp and not v.ventas and not a.texto_comp.normal %}<div class="n">—</div><div class="d">Todavía no abre</div>
 {% elif a.texto_comp %}<div class="n">—</div><div class="d">Temprano para comparar (normal: {{a.texto_comp.normal|clp}})</div>
 {% else %}<div class="n">—</div><div class="d">Sin días comparables todavía</div>{% endif %}</div>
 <div class="tarjeta"><div class="t">El día cerraría en</div><div class="n">{{ v.proyeccion|clp if v.proyeccion and not a.feriado else '—' }}</div>
