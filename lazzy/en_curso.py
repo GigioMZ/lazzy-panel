@@ -179,6 +179,60 @@ def vitrina_tarde(con, ahora):
     return "\n".join(t)
 
 
+ABIERTO = {0: (9, 21.5), 1: (9, 21.5), 2: (9, 21.5), 3: (9, 21.5), 4: (9, 21.5), 5: (10, 14)}   # horario normal
+
+
+def abierto(con, ahora):
+    """Si el local debería estar atendiendo ahora (horario normal, o el de un evento propio con horario en la nota)."""
+    h = ABIERTO.get(ahora.weekday())
+    return bool(h) and h[0] <= ahora.hour + ahora.minute / 60 < h[1]
+
+
+def stock_bajo_dia(con, ahora):
+    """Durante el día, cada 30 minutos: lo que acaba de quedar bajo su mínimo (con las ventas de hoy). Una vez por
+    producto y día; lo que ya estaba bajo en el aviso de las 9:30 no se repite."""
+    from . import finance as F
+    from . import stock as ST
+    if not abierto(con, ahora):
+        return None
+    clave = f"bajo_dia:{ahora.date()}"
+    r = con.execute("SELECT valor FROM parametro WHERE clave=?", (clave,)).fetchone()
+    estado = __import__("json").loads(r["valor"]) if r else {"ultimo": "", "avisados": None}
+    if estado["ultimo"] and (ahora - datetime.fromisoformat(estado["ultimo"])).total_seconds() < 1800:
+        return None
+    bajos = {x["producto"]: x for x in ST.bajo_minimo(con, F.load_cfg(con), ahora.date())}
+    nuevos = [] if estado["avisados"] is None else [p for p in bajos if p not in estado["avisados"]]
+    estado = {"ultimo": ahora.isoformat(timespec="seconds"), "avisados": sorted(set(estado["avisados"] or []) | set(bajos))}
+    con.execute("INSERT OR REPLACE INTO parametro VALUES (?,?)", (clave, __import__("json").dumps(estado, ensure_ascii=False)))
+    con.commit()
+    if not nuevos:
+        return None
+    return "📦 Se está acabando (con lo vendido hoy):\n" + "\n".join(
+        f"• {p}: quedan {max(bajos[p]['esperado'], 0):g} (mínimo {bajos[p]['minimo']:g})" for p in sorted(nuevos)) + "\nPara pedir: /pedido"
+
+
+def fudo_caido(con, ahora):
+    """Aviso a Guille si la API de FUDO pasa más de 1 hora sin sincronizar en horario de atención (una vez por caída)."""
+    from . import fudo_api as FA
+    if not FA._param(con, "fudo_oficial"):
+        return None
+    u = FA._param(con, "fudo_ultimo")
+    caido = bool(u) and (ahora - datetime.fromisoformat(u)).total_seconds() > 3600
+    avisado = FA._param(con, "fudo_caida_avisada")
+    if not caido:
+        if avisado:
+            con.execute("DELETE FROM parametro WHERE clave='fudo_caida_avisada'")
+            con.commit()
+            return "✅ FUDO volvió a conectarse: las ventas y el stock están al día de nuevo."
+        return None
+    if avisado or not abierto(con, ahora):
+        return None
+    FA._marcar(con, "fudo_caida_avisada", ahora.isoformat(timespec="minutes"))
+    err = FA._param(con, "fudo_error")
+    return (f"⚠️ FUDO no se conecta desde las {u[11:16]}: las ventas, el stock y la vitrina del panel están detenidos en esa hora."
+            + (f" Error: {err[:150]}." if err else "") + " Revisa Configuración → Conexión con FUDO.")
+
+
 def revisar(con, ahora, asesor=False):
     """Lo corre el bot en cada vuelta; cada aviso se dispara solo una vez en su hora. El día flojo es una señal de
     negocio: con el asesor activo pasa por él; la vitrina es operativa y va directo."""
@@ -197,6 +251,77 @@ def revisar(con, ahora, asesor=False):
         out.append(t)
     t = vitrina_tarde(con, ahora)
     if t:
-        S.notificar(con, t)
+        S.notificar(con, t, para="javi")
         out.append(t)
+    t = stock_bajo_dia(con, ahora)
+    if t:
+        S.notificar(con, t, para="javi")
+        out.append(t)
+    t = fudo_caido(con, ahora)
+    if t:
+        S.notificar(con, t, para="guille")
+        out.append(t)
+    con.commit()
     return out
+
+
+
+# ---------------------------------------------------------------- bloque «Ahora» de Inicio
+
+def ahora_datos(con, ahora=None):
+    """Todo lo que importa en este minuto: venta de hoy, el mes con hoy, stock, vitrina y salud de los datos."""
+    import json as _j
+    from . import finance as F
+    from . import fudo_api as FA
+    from . import metas as MT
+    from . import stock as ST
+    from . import vitrina as VT
+    ahora = ahora or datetime.now()
+    hoy = ahora.date()
+    v = venta_hoy(con, ahora)
+    cfg = F.load_cfg(con)
+    iva = cfg["empresa"]["iva"]
+    per = hoy.strftime("%Y-%m")
+    mes = None
+    meta = MT.leer(con, per).get("venta")
+    try:
+        rit = MT.ritmo(con, cfg, per)
+    except Exception:
+        rit = None
+    cerrado = rit["venta"] if rit else 0
+    con_hoy = cerrado + round(v["total"] / (1 + iva))
+    if meta or cerrado or v["total"]:
+        mes = {"meta": meta, "real": con_hoy, "pct": round(100 * con_hoy / meta) if meta else None,
+               "proy": rit["proy_venta"] if rit else None, "avance": rit["avance"] if rit else None}
+    try:
+        bajos = ST.bajo_minimo(con, cfg, hoy)
+    except Exception:
+        bajos = []
+    try:
+        vit = [x for x in VT.estado(con, hoy, con_hoy=True) if x["dias"] <= 1] if VT.ACTIVA else []
+    except Exception:
+        vit = []
+    dif = _j.loads(FA._param(con, "stock_dif") or "null")
+    dif = dif["difs"] if dif and dif.get("fecha") == hoy.isoformat() else []
+    u = FA._param(con, "fudo_ultimo")
+    salud = {"fudo_ultimo": u, "fudo_ok": FA.activa(con, ahora), "fudo_error": FA._param(con, "fudo_error"),
+             "fudo_min": round((ahora - datetime.fromisoformat(u)).total_seconds() / 60) if u else None,
+             "stock_tomado": con.execute("SELECT MAX(fecha) FROM stock_conteo WHERE origen='archivo'").fetchone()[0],
+             "preguntas": con.execute("SELECT COUNT(*) FROM parametro WHERE clave LIKE 'reparto_%' OR clave LIKE 'sug_%' OR clave LIKE 'dup_%'").fetchone()[0],
+             "merma_sin_motivo": sum(1 for r in con.execute("SELECT valor FROM parametro WHERE clave LIKE 'merma_dudas_%'")
+                                     for x in _j.loads(r["valor"])["items"] if x),
+             "sin_categoria": con.execute("SELECT COUNT(*) FROM compra c WHERE (c.categoria IS NULL OR c.categoria='') AND NOT EXISTS "
+                                          "(SELECT 1 FROM proveedor p WHERE p.rut=c.rut) AND c.fecha_doc >= ?",
+                                          ((hoy - timedelta(days=45)).isoformat(),)).fetchone()[0]}
+    problemas = [k for k in ("preguntas", "merma_sin_motivo", "sin_categoria") if salud[k]]
+    salud["ok"] = salud["fudo_ok"] and salud["stock_tomado"] == hoy.isoformat() and not problemas
+    return {"hora": ahora.strftime("%H:%M"), "venta": v, "texto_comp": _comparacion(con, v), "feriado": feriado(con, hoy),
+            "mes": mes, "bajos": bajos, "vitrina": vit, "difs": dif, "salud": salud}
+
+
+def _comparacion(con, v):
+    if v["normal"] is None:
+        return None
+    if v["normal"] < 20000 or v["ventas"] < 3:
+        return {"normal": v["normal"], "pct": None}
+    return {"normal": v["normal"], "pct": round((v["total"] / v["normal"] - 1) * 100)}

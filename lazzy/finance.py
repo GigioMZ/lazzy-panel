@@ -414,8 +414,12 @@ def descuentos(con, a, b):
 
 
 def precio_carta(con, producto):
-    """Precio de carta con IVA: el puesto en el panel o, si no, el precio unitario que más se repite en las ventas
-    recientes (el promedio cobrado se ensucia con descuentos, combos y tamaños)."""
+    """Precio de carta con IVA: el del catálogo de FUDO; si el producto no está ahí, el puesto en el panel o, si no, el
+    precio unitario que más se repite en las ventas recientes (el promedio cobrado se ensucia con descuentos y combos)."""
+    from .fudo_api import precios_catalogo
+    cat = precios_catalogo(con).get(producto)
+    if cat:
+        return int(round(cat))
     m = con.execute("SELECT precio FROM producto_manual WHERE producto=? AND precio IS NOT NULL", (producto,)).fetchone()
     if m and m[0]:
         return int(m[0])

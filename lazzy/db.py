@@ -392,7 +392,16 @@ def _m27(con):
             con.execute("INSERT OR IGNORE INTO vinculo_mixto VALUES (?,?,?)", (v["rut"], v["clave"], "|".join(prods)))
 
 
-MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23, _m24, _m25, _m26, _m27]
+def _m28(con):
+    """Avisos para una persona (javi o guille) y con botones."""
+    for col in ("para TEXT", "botones TEXT"):
+        try:
+            con.execute(f"ALTER TABLE notificacion ADD COLUMN {col}")
+        except Exception:
+            pass
+
+
+MIGRACIONES = [_m1, _m2, _m3, _m4, _m5, _m6, _m7, _m8, _m9, _m10, _m11, _m12, _m13, _m14, _m15, _m16, _m17, _m18, _m19, _m20, _m21, _m22, _m23, _m24, _m25, _m26, _m27, _m28]
 
 
 def migrar(con):

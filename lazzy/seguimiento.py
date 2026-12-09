@@ -27,8 +27,10 @@ def crear(con, fecha, tipo, producto, titulo, datos=None, origen="auto", nota=No
     return cur.lastrowid
 
 
-def notificar(con, texto):
-    con.execute("INSERT INTO notificacion(creado, texto) VALUES (?,?)", (datetime.now().isoformat(timespec="seconds"), texto))
+def notificar(con, texto, para=None, botones=None):
+    """Aviso por el bot de operación. para: «javi» o «guille» (None = todos); botones: teclado de Telegram."""
+    con.execute("INSERT INTO notificacion(creado, texto, para, botones) VALUES (?,?,?,?)",
+                (datetime.now().isoformat(timespec="seconds"), texto, para, json.dumps(botones, ensure_ascii=False) if botones else None))
 
 
 def _n1(x):
@@ -64,7 +66,9 @@ def detectar(con, avisar_desde=None):
                 sig = ps[i:i + 7]
                 if sum(1 for x in sig if abs(x / b - 1) <= 0.02) >= min(5, len(sig) - 1) and abs(ps[i] / b - 1) <= 0.02:
                     antes, ahora = _redondo(a), _redondo(b)
-                    eid = crear(con, filas[i][0], "precio", prod,
+                    ya = con.execute("SELECT 1 FROM evento WHERE tipo='precio' AND producto=? AND ABS(julianday(fecha) - julianday(?)) <= 10",
+                                     (prod, filas[i][0])).fetchone()
+                    eid = None if ya else crear(con, filas[i][0], "precio", prod,
                                 f"{prod}: de ${antes:,} a ${ahora:,}".replace(",", "."), {"antes": antes, "ahora": ahora})
                     if eid:
                         nuevos.append(eid)

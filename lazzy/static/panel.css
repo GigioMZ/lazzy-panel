@@ -504,3 +504,9 @@ details.plegado>summary{cursor:pointer;list-style:none}details.plegado>summary::
 .json-ej{white-space:pre-wrap;font-size:12px;background:#fff;border:1px solid var(--linea);border-radius:10px;padding:12px;max-height:480px;overflow:auto}
 
 .guia-pags{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-top:12px}.guia-pags img{width:100%;height:auto;border:1px solid #e5dccb;border-radius:8px;box-shadow:0 1px 3px rgba(60,40,20,.08);background:#fff}
+.ahora{border:1px solid #e9dcc2;background:#fffaf0;padding:16px 18px 18px;border-radius:14px}
+.ahora-cab{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.ahora-cab h2{margin:0;margin-right:auto}
+.ahora-listas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 22px;margin-top:14px}
+.ahora-listas h3{font-size:.95rem;margin:0 0 6px}.ahora-listas ul{margin:0 0 6px;padding-left:18px}.ahora-listas li{margin:2px 0}
+.ahora-listas a{font-size:.88rem}
+.salud{list-style:none;padding-left:0!important}.salud li::before{content:"● ";font-size:.8em}.salud li.ok::before{color:#3a8a4f}.salud li.mal::before{color:#c0582b}

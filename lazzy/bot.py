@@ -334,6 +334,27 @@ class Bot:
         self.tg.editar(chat, msg, texto_msg + "\n\n→ Listo.")
         return self.tg.enviar(chat, r)
 
+    def merma_motivo(self, chat, msg, texto_msg, partes):
+        """Botón del aviso de la mañana: lo que faltó en FUDO sin merma anotada queda anotado con su motivo."""
+        _, k, i, m = partes
+        fecha = f"{k[:4]}-{k[4:6]}-{k[6:]}"
+        r = self.con.execute("SELECT valor FROM parametro WHERE clave=?", (f"merma_dudas_{fecha}",)).fetchone()
+        dudas = json.loads(r["valor"]) if r else None
+        if not dudas or int(i) >= len(dudas["items"]) or dudas["items"][int(i)] is None:
+            return self.tg.editar(chat, msg, texto_msg + "\n\n(ya respondido)")
+        p, q = dudas["items"][int(i)]
+        motivo = {"v": "vencido", "r": "regalo", "c": "se cayó"}.get(m)
+        u = self.chat_autorizado(chat)
+        if motivo:
+            ST.registrar_llegada(self.con, p, -q, dudas["corte"], motivo, f"merma bot ({u['usuario'] if u else ''})")
+            fin = f"→ Anotado: -{q:g} {p} ({motivo}), con fecha {dudas['corte'][8:]}/{dudas['corte'][5:7]}."
+        else:
+            fin = "→ Queda como diferencia sin explicar. Si fue un error de conteo, corrígelo en FUDO."
+        dudas["items"][int(i)] = None
+        self.con.execute("UPDATE parametro SET valor=? WHERE clave=?", (json.dumps(dudas, ensure_ascii=False), f"merma_dudas_{fecha}"))
+        self.con.commit()
+        return self.tg.editar(chat, msg, texto_msg + "\n\n" + fin)
+
     def stock_msg(self, chat, st, usuario):
         """Llegada sin factura, ajuste de stock («quedan 12 brownies») o merma («se botaron 2 tiramisú por vencidos»)."""
         if not st["items"]:
@@ -446,6 +467,8 @@ class Bot:
         if not self.chat_autorizado(chat):
             return
         partes = q.get("data", "").split(":")
+        if partes[0] == "mm":                       # motivo de lo que faltó en el stock de la mañana
+            return self.merma_motivo(chat, msg, q["message"].get("text", ""), partes)
         if partes[0] in ("sg", "dp"):               # «¿quisiste decir…?» y mensaje repetido
             return self.boton_pendiente(chat, msg, q["message"].get("text", ""), "sug" if partes[0] == "sg" else "dup", partes[1] == "si")
         if partes[0] == "rp":                       # qué llegó en una línea dudosa de factura
@@ -878,10 +901,13 @@ def enviar_avisos(con, tg):
     pend = con.execute("SELECT * FROM notificacion WHERE enviado IS NULL ORDER BY id LIMIT 10").fetchall()
     if not pend:
         return
-    chats = [r["chat_id"] for r in con.execute("SELECT chat_id FROM telegram_chat")]
+    chats = [(r["chat_id"], rol_chat(r["usuario"])) for r in con.execute("SELECT chat_id, usuario FROM telegram_chat")]
     for n in pend:
-        for c in chats:
-            tg.enviar(c, n["texto"])
+        para = n["para"] if "para" in n.keys() else None
+        dest = [c for c, rol in chats if not para or rol == para] or [c for c, _ in chats]
+        bot = json.loads(n["botones"]) if "botones" in n.keys() and n["botones"] else None
+        for c in dest:
+            tg.enviar(c, n["texto"], bot) if bot else tg.enviar(c, n["texto"])
         con.execute("UPDATE notificacion SET enviado=? WHERE id=?", (datetime.now().isoformat(timespec="seconds"), n["id"]))
         con.commit()
 

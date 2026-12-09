@@ -275,11 +275,24 @@ def tablero(request: Request):
              "cat": TB.por_categoria(con, cfg, d0, d1), "medios": TB.medios(con, d0, d1),
              "top": TB.top_productos(con, cfg, d0, d1), "semanas": sem,
              "cascada": [r["neto"], r["costo_venta"], r["sueldos"], r["gastos"], r["ganancia"]]}
-    return page(request, "tablero.html", r=r, ra=ra, pre=pre, clave=clave, nombre=nombre, d0=d0, d1=d1, a0=a0, a1=a1,
+    try:
+        ahora = EC.ahora_datos(con) if FA._param(con, "fudo_oficial") else None
+    except Exception:
+        log.exception("bloque Ahora")
+        ahora = None
+    return page(request, "tablero.html", a=ahora, r=r, ra=ra, pre=pre, clave=clave, nombre=nombre, d0=d0, d1=d1, a0=a0, a1=a1,
                 ultimo=ultimo, datos=json.dumps(datos, default=str), n=n,
                 var={k: var(r[k], ra[k]) for k in ("neto", "costo_venta", "margen", "ganancia", "tickets", "ticket")},
                 incompleto=d1 > ultimo, cmp=cmp, meta_mes=meta_mes, sin_comparar=sin_comparar, sparks=sparks, base_q=base_q,
                 sem_desde=sem_tarjetas[0]["etiqueta"] if sem_tarjetas else "")
+
+
+@app.get("/ahora", response_class=HTMLResponse)
+def ahora_parcial(request: Request):
+    """El bloque «Ahora» de Inicio, para refrescarlo sin recargar la página."""
+    user(request)
+    con = db()
+    return T.TemplateResponse(request, "_ahora.html", {"a": EC.ahora_datos(con)})
 
 
 @app.get("/mes", response_class=HTMLResponse)
@@ -454,7 +467,7 @@ def receta(request: Request, p: str, r: str = "180", desde: str = "", hasta: str
         raise HTTPException(404, "Ese producto no existe. Créalo desde Productos.")
     iva = F.load_cfg(con)["empresa"]["iva"]
     fudo = round(venta["b"] / venta["q"]) if venta["q"] else None
-    precio_bruto = (manual["precio"] if manual and manual["precio"] else None) or fudo
+    precio_bruto = FA.precios_catalogo(con).get(p) or (manual["precio"] if manual and manual["precio"] else None) or fudo
     precio = round(precio_bruto / (1 + iva)) if precio_bruto else None
     total = F.costo_receta(con, p)
     costo = total if total is not None else (fijo["costo"] if fijo else None)

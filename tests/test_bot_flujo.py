@@ -163,3 +163,15 @@ def test_bot_vitrina_y_pedido(b):
     assert "📋" in t and "vende 0,4/día" in t
     assert "No encontré un proveedor" in enviar("/pedido zzz")
     assert "📋" in enviar("¿Qué pedimos?")
+
+
+def test_bot_motivo_de_lo_que_falto(b):
+    con, tg, enviar, tocar, resp = b
+    con.execute("INSERT INTO parametro VALUES ('merma_dudas_2026-12-09', ?)",
+                (json.dumps({"corte": "2026-12-08", "items": [["Brownies", 2], ["Tiramisú", 1]]}),))
+    con.commit()
+    assert "Anotado: -2 Brownies (regalo)" in tocar("mm:20261209:0:r")
+    assert "ya respondido" in tocar("mm:20261209:0:v")
+    assert "sin explicar" in tocar("mm:20261209:1:n")
+    r = con.execute("SELECT producto, cantidad, nota, fecha FROM stock_entrada").fetchall()
+    assert [tuple(x) for x in r] == [("Brownies", -2.0, "regalo", "2026-12-08")]

@@ -1,0 +1,33 @@
+{% set v = a.venta %}{% set s = a.salud %}
+<div class="ahora-cab"><h2>Ahora <span class="nota">{{a.hora}} · se actualiza solo cada 5 minutos</span></h2>
+<span class="st {{ 'ok' if s.ok else 'warn' }}" title="Salud de los datos">{{ 'Datos al día' if s.ok else 'Revisar datos' }}</span></div>
+<div class="tarjetas cuatro ahora-t">
+<div class="tarjeta fuerte"><div class="t">Venta de hoy</div><div class="n">{{v.total|clp}}</div>
+<div class="d">{{v.ventas}} venta{{'' if v.ventas == 1 else 's'}}{% if v.ventas > 1 %} · promedio {{v.ticket|clp}}{% endif %}</div></div>
+<div class="tarjeta"><div class="t">Contra un {{ ['lunes','martes','miércoles','jueves','viernes','sábado','domingo'][v.fecha.weekday()] }} normal</div>
+{% if a.feriado %}<div class="n">—</div><div class="d">Hoy es {{a.feriado}}: no se compara</div>
+{% elif a.texto_comp and a.texto_comp.pct is not none %}<div class="n {{ 'malo' if a.texto_comp.pct < -10 }}">{{ '+' if a.texto_comp.pct >= 0 }}{{a.texto_comp.pct}}%</div><div class="d">a esta hora lleva {{a.texto_comp.normal|clp}}</div>
+{% elif a.texto_comp %}<div class="n">—</div><div class="d">Temprano para comparar (normal: {{a.texto_comp.normal|clp}})</div>
+{% else %}<div class="n">—</div><div class="d">Sin días comparables todavía</div>{% endif %}</div>
+<div class="tarjeta"><div class="t">El día cerraría en</div><div class="n">{{ v.proyeccion|clp if v.proyeccion and not a.feriado else '—' }}</div>
+<div class="d">{% if v.normal_dia %}un día normal cierra en {{v.normal_dia|clp}}{% else %}con IVA{% endif %}</div></div>
+<div class="tarjeta"><div class="t">El mes, con hoy</div>{% if a.mes %}<div class="n">{{a.mes.real|clp}}</div>
+<div class="d">sin IVA{% if a.mes.meta %} · {{a.mes.pct}}% de la meta {{a.mes.meta|clp}}{% endif %}{% if a.mes.proy %} · cierre estimado {{a.mes.proy|clp}}{% endif %}</div>
+{% if a.mes.meta %}<div class="meta-barra"><span style="width:{{ [a.mes.pct or 0, 100]|min }}%"></span>{% if a.mes.avance %}<i style="left:{{a.mes.avance}}%"></i>{% endif %}</div>{% endif %}
+{% else %}<div class="n">—</div>{% endif %}</div>
+</div>
+<div class="ahora-listas">
+<div><h3>Stock bajo el mínimo</h3>{% if a.bajos %}<ul>{% for x in a.bajos %}<li><b>{{x.producto}}</b>: quedan {{ [x.esperado, 0]|max|round(1)|replace('.0','') }} (mínimo {{x.minimo|round|int}})</li>{% endfor %}</ul>
+<a href="/stock?v=pedidos">Ver pedidos</a>{% else %}<p class="nota">Nada bajo el mínimo.</p>{% endif %}</div>
+<div><h3>Vitrina: vence hoy o mañana</h3>{% if a.vitrina %}<ul>{% for x in a.vitrina %}<li><b>{{x.quedan|round(1)|replace('.0','')}} {{x.producto}}</b> {{ 'hoy' if x.dias <= 0 else 'mañana' }}</li>{% endfor %}</ul>
+{% else %}<p class="nota">Nada por vencer.</p>{% endif %}<a href="/stock?v=vitrina">Ver vitrina</a></div>
+<div><h3>Stock de esta mañana</h3>{% if a.difs %}<ul>{% for p, e, c in a.difs[:6] %}<li><b>{{p}}</b>: panel {{ [e,0]|max|round(1)|replace('.0','') }}, FUDO {{c|round(1)|replace('.0','')}}</li>{% endfor %}</ul>
+{% else %}<p class="nota">{{ 'Calzó con FUDO.' if s.stock_tomado == v.fecha.isoformat() else 'Todavía no se toma (antes de abrir).' }}</p>{% endif %}<a href="/stock">Ver inventario</a></div>
+<div><h3>Salud de los datos</h3><ul class="salud">
+<li class="{{ 'ok' if s.fudo_ok else 'mal' }}">FUDO: {% if s.fudo_ultimo %}actualizado hace {{s.fudo_min}} min{% else %}sin conexión{% endif %}{% if not s.fudo_ok and s.fudo_error %} ({{s.fudo_error[:80]}}){% endif %}</li>
+<li class="{{ 'ok' if s.stock_tomado == v.fecha.isoformat() else 'mal' }}">Stock de FUDO tomado: {{ 'hoy' if s.stock_tomado == v.fecha.isoformat() else (s.stock_tomado or 'nunca') }}</li>
+<li class="{{ 'mal' if s.preguntas else 'ok' }}">Preguntas del bot sin responder: {{s.preguntas}}</li>
+<li class="{{ 'mal' if s.merma_sin_motivo else 'ok' }}">Faltantes sin motivo: {{s.merma_sin_motivo}}</li>
+<li class="{{ 'mal' if s.sin_categoria else 'ok' }}">Facturas sin categoría: {% if s.sin_categoria %}<a href="/compras">{{s.sin_categoria}}</a>{% else %}0{% endif %}</li>
+</ul></div>
+</div>

@@ -218,8 +218,13 @@ def sincronizar_productos(con, cl, hoy=None):
     """Productos con precio, costo y stock; además deja una foto diaria del stock (para medir merma)."""
     hoy = hoy or datetime.now(ZONA).date()
     datos, incl = cl.todo("/products", {"include": "productCategory"})
+    antes = {r["id"]: r["precio"] for r in con.execute("SELECT id, precio FROM fudo_producto")}
+    cambios = []
     for p in datos:
         a = p.get("attributes") or {}
+        nuevo, viejo = _num(a.get("price")), antes.get(int(p["id"]))
+        if viejo and nuevo and abs(nuevo - viejo) >= 1 and a.get("active") is not False:
+            cambios.append((a.get("name"), viejo, nuevo))
         pc = _rel(p, "productCategory")
         cat = ((incl.get(("productcategory", str(pc["id"]))) or {}).get("attributes") or {}).get("name") if pc else None
         con.execute("INSERT OR REPLACE INTO fudo_producto(id,nombre,categoria,precio,costo,stock,stock_min,control_stock,activo,actualizado) "
@@ -230,8 +235,41 @@ def sincronizar_productos(con, cl, hoy=None):
         if a.get("stockControl") and a.get("stock") is not None:
             con.execute("INSERT OR REPLACE INTO fudo_stock_foto(fecha,producto_id,producto,stock) VALUES (?,?,?,?)",
                         (hoy.isoformat(), int(p["id"]), a.get("name"), _num(a.get("stock"))))
+    if cambios:
+        precio_cambiado(con, cambios)
     con.commit()
     return len(datos)
+
+
+def precio_cambiado(con, cambios, cuando=None):
+    """Un precio cambió en el catálogo de FUDO: queda en el Historial de cambios con su fecha exacta (el asesor lo
+    mide desde ahí) y se avisa a Guille."""
+    from . import seguimiento as SG
+    cuando = cuando or datetime.now(ZONA).replace(tzinfo=None)
+    try:
+        from .alias import mapa
+        alias = mapa(con)
+    except Exception:
+        alias = {}
+    lineas = []
+    for nombre, viejo, nuevo in cambios:
+        p = alias.get(nombre, nombre)
+        SG.crear(con, cuando.date().isoformat(), "precio", p, f"{p}: de ${round(viejo):,} a ${round(nuevo):,}".replace(",", "."),
+                 {"antes": round(viejo), "ahora": round(nuevo), "fuente": "catálogo de FUDO", "hora": cuando.strftime("%H:%M")})
+        lineas.append(f"• {p}: de ${round(viejo):,} a ${round(nuevo):,}".replace(",", "."))
+    SG.notificar(con, "💲 Cambió el precio en FUDO:\n" + "\n".join(lineas) + "\n\nQuedó en Historial de cambios; el asesor mide el efecto "
+                      "a las 2 y 4 semanas.", para="guille")
+
+
+def precios_catalogo(con):
+    """Precio de carta con IVA de cada producto activo según el catálogo de FUDO, con el nombre que usa el panel."""
+    try:
+        from .alias import mapa
+        alias = mapa(con)
+        return {alias.get(r["nombre"], r["nombre"]): r["precio"] for r in con.execute(
+            "SELECT nombre, precio FROM fudo_producto WHERE activo=1 AND precio > 0")}
+    except Exception:
+        return {}
 
 
 def _marcar(con, clave, valor):
@@ -470,11 +508,21 @@ def stock_diario(con, ahora, cl=None):
     difs = [] if ST._faltan_dias(ST.ventas_hasta(con), corte) else ST.vista_previa(con, F.load_cfg(con), filas)
     r = ST.guardar(con, filas, fecha=hoy.isoformat(), corte=corte)
     if difs:
+        _marcar(con, "stock_dif", json.dumps({"fecha": hoy.isoformat(), "difs": difs}, ensure_ascii=False))
         lineas = [f"• {p}: el panel calculó {max(e, 0):g}, FUDO tiene {c:g} ({'faltan' if c < e else 'sobran'} {abs(c - max(e, 0)):g})"
                   for p, e, c in difs]
         S.notificar(con, "📦 Stock: lo de FUDO de esta mañana no calza con lo que calculó el panel:\n" + "\n".join(lineas[:12])
                     + "\n\nSi faltan: ¿merma sin anotar en el bot (o se descontó en FUDO de más)? Si sobran: ¿llegó algo cuya factura no "
                       "mandaron al bot, o se sumó de más en FUDO? Desde hoy el panel parte de lo que dice FUDO.")
+        con.commit()
+    faltan = [(p, round(max(e, 0) - c, 1)) for p, e, c in difs if c < e and max(e, 0) - c >= 0.5]
+    if faltan:      # red de seguridad: lo que falta sin merma anotada en el bot, se pregunta (no se adivina)
+        _marcar(con, f"merma_dudas_{hoy.isoformat()}", json.dumps({"corte": corte, "items": faltan}, ensure_ascii=False))
+        k = hoy.strftime("%Y%m%d")
+        for i, (p, q) in enumerate(faltan):
+            S.notificar(con, f"❓ Faltan {q:g} {p} y no hay merma anotada en el bot. ¿Qué pasó?", para="javi", botones=[[
+                {"text": "Vencido", "callback_data": f"mm:{k}:{i}:v"}, {"text": "Regalo", "callback_data": f"mm:{k}:{i}:r"}],
+                [{"text": "Se cayó", "callback_data": f"mm:{k}:{i}:c"}, {"text": "No sé / error de conteo", "callback_data": f"mm:{k}:{i}:n"}]])
         con.commit()
     r["diferencias"] = difs
     return r

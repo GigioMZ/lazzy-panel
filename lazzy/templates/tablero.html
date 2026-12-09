@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block title %}Inicio{% endblock %}{% block main %}
 {% macro delta(v, invertir=false) %}{% if v is not none %}{% set bueno = (v >= 0) != invertir %}<span class="delta {{ 'sube' if bueno else 'baja' }}">{{ '▲' if v >= 0 else '▼' }} {{ v|abs|pct(0) }}</span>{% endif %}{% endmacro %}
 <div class="cab"><h1>Inicio</h1></div>
+{% if a %}<section class="bloque ahora" id="ahora" aria-live="polite">{% include "_ahora.html" %}</section>{% endif %}
 <div class="filtros" role="group" aria-label="Período">{% for k,(t,a,b) in pre.items() %}<a class="chip" href="/?p={{k}}" aria-pressed="{{ 'true' if k==clave else 'false' }}">{{t}}</a>{% endfor %}
 <form class="fila" style="margin-left:auto"><label>Desde <input type="date" name="desde" value="{{d0}}" max="{{ultimo}}"></label><label>hasta <input type="date" name="hasta" value="{{d1}}" max="{{ultimo}}"></label><button class="btn sec">Ver</button></form></div>
 <div class="filtros comparar" role="group" aria-label="Comparar con"><span class="nota">Comparar con</span><a class="chip" href="/?{{base_q}}" aria-pressed="{{'true' if cmp != 'anio' else 'false'}}">Período anterior</a><a class="chip" href="/?{{base_q}}&cmp=anio" aria-pressed="{{'true' if cmp == 'anio' else 'false'}}">Hace un año</a></div>
@@ -52,7 +53,9 @@
 
 
 {% endblock %}
-{% block js %}<script src="/static/chart.umd.js"></script><script>
+{% block js %}<script>setInterval(()=>{const e=document.getElementById('ahora');if(!e||document.hidden)return;
+fetch('/ahora',{credentials:'same-origin'}).then(r=>r.ok?r.text():null).then(h=>{if(h)e.innerHTML=h}).catch(()=>{})},300000);</script>
+<script src="/static/chart.umd.js"></script><script>
 LZ.base();
 const D={{datos|safe}}, PAL=['#2f6f9f','#d9772b','#1f9e78','#d6a300','#c94f63','#6a52b8'], GRIS='#a59d8c';
 const pct=(v,t)=>t?Math.round(100*v/t)+'%':'';

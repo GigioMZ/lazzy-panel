@@ -59,3 +59,26 @@ def test_turnos_venta_por_venta_y_horas_producto():
     assert p == {"Javi": 124000, "Tupaj": 120000}
     hp = EC.horas_producto(con, (HOY - timedelta(days=28)).isoformat(), HOY.isoformat())
     assert hp["horas"] == [9, 10, 18] and hp["filas"][0]["producto"] == "Latte" and hp["filas"][0]["pico"] == 10
+
+
+def test_ahora_datos_y_alertas_del_dia():
+    con = base()
+    a = EC.ahora_datos(con, datetime(2026, 12, 8, 13, 0))
+    assert a["venta"]["total"] == 4000 and a["salud"]["fudo_min"] == 0 and "preguntas" in a["salud"]
+    # FUDO caído más de 1 hora en horario de atención: un aviso, y otro cuando vuelve
+    t = EC.fudo_caido(con, datetime(2026, 12, 8, 14, 30))
+    assert t and "no se conecta desde las 13:00" in t and EC.fudo_caido(con, datetime(2026, 12, 8, 14, 45)) is None
+    FA._marcar(con, "fudo_ultimo", "2026-12-08T14:50:00")
+    assert "volvió" in EC.fudo_caido(con, datetime(2026, 12, 8, 14, 55))
+
+
+def test_precio_del_catalogo_y_cambio_detectado():
+    from lazzy import finance as F
+    con = base()
+    con.execute("INSERT INTO fudo_producto(id,nombre,precio,activo) VALUES (1,'Latte',3490,1)")
+    assert F.precio_carta(con, "Latte") == 3490
+    FA.precio_cambiado(con, [("Latte", 3490, 3790)], datetime(2026, 12, 8, 11, 5))
+    ev = con.execute("SELECT * FROM evento WHERE tipo='precio'").fetchone()
+    assert ev["producto"] == "Latte" and ev["fecha"] == "2026-12-08" and "3.790" in ev["titulo"]
+    n = con.execute("SELECT texto, para FROM notificacion ORDER BY id DESC").fetchone()
+    assert n["para"] == "guille" and "Cambió el precio en FUDO" in n["texto"]
